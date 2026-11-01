@@ -1,0 +1,11 @@
+# Local archive selection and Immich runtime state
+/.photo-triage.json
+/stacks
+/snapshots
+
+# Local overrides and Python test artifacts
+.env
+.env.*
+!.env.template
+__pycache__/
+*.py[cod]

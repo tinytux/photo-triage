@@ -1,0 +1,30 @@
+name: Checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install check dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y jq rsync shellcheck
+      - name: Check Bash syntax and static analysis
+        run: |
+          for script in photo-tirage.sh lib/*.sh; do
+            bash -n "$script" || exit 1
+          done
+          shellcheck --severity=warning -x photo-tirage.sh lib/*.sh
+      - name: Verify Compose CLI is available for configuration tests
+        run: docker compose version
+      - name: Run regression tests
+        run: python3 -B -m unittest discover -s tests -v
