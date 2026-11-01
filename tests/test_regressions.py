@@ -149,7 +149,7 @@ first=$(take_snapshot 2023 "$PWD/archive/2023")
     def test_interrupted_snapshot_is_not_published(self):
         ready = self.root / "ready"
         script = self.prefix + '''
-rsync() { touch "$PWD/ready"; sleep 30; }
+rsync() { sleep 30 & local child=$!; touch "$PWD/ready"; wait "$child"; }
 take_snapshot 2023 "$PWD/archive/2023"
 '''
         process = subprocess.Popen(
@@ -235,6 +235,7 @@ curl() {
     *users/me/preferences*) [[ "$MODE" != preferences-http ]] ;;
     *users/me*)
       if [[ "$MODE" == owner-null ]]; then echo '{"id":null}'; else echo '{"id":"owner"}'; fi ;;
+    *admin/config*) echo '{"trash":{"enabled":true,"days":36500}}' ;;
     *'-X PUT'*libraries*) [[ "$MODE" != update-http ]] ;;
     *'/scan'*) [[ "$MODE" != scan-http ]] ;;
     *'-X POST'*libraries*)

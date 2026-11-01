@@ -205,6 +205,7 @@ start_year() {
       *) echo "Unknown start option: $1" >&2; return 1 ;;
     esac
   done
+  assert_no_pending_trash "$year" || return
   if [[ "$root_explicit" == 0 ]]; then root=$(archive_root) || return; fi
   if [[ -f "$(stack_env_file "$year")" || -f "$(workflow_file "$year")" ]]; then
     path=$(resolve_photo_path "$year") || return
@@ -244,6 +245,7 @@ start_year() {
     configure_immich "$base_url" "$year" || return
     touch "$STACKS_DIR/$year/.configured" || return
   fi
+  ensure_year_safety "$year" || return
   sync_favorites "$year" restore || return
   remember_year "$year" "$path" false || return
   if [[ "$root_explicit" == 1 || ! -f "$TOOL_DIR/.photo-triage.json" ]]; then remember_root "$root" || return; fi
@@ -305,6 +307,7 @@ cmd_open() {
 cmd_rescan() {
   local year=$1 base_url="http://localhost:$1" library token
   [[ $(stack_activity "$year") == active ]] || { echo "Start $year before requesting a scan." >&2; return 1; }
+  ensure_year_safety "$year" || return
   token=$(login_token "$base_url") || return
   library=$(find_library "$base_url" "$token" "$year") || return
   trigger_scan "$base_url" "$token" "$library" || return
@@ -319,8 +322,8 @@ confirm() {
   [[ "$answer" == y || "$answer" == Y || "$answer" == yes ]]
 }
 
-cmd_finish() {
-  local year=$1 yes=0 cleanup=0 path
+cmd_finish() (
+  local year=$1 yes=0 cleanup=0 path work plan pending
   shift
   while [[ $# -gt 0 ]]; do
     case "$1" in --yes) yes=1 ;; --cleanup) cleanup=1 ;; *) echo "Unknown finish option: $1" >&2; return 1 ;; esac
@@ -328,18 +331,30 @@ cmd_finish() {
   done
   [[ "$yes" == 1 ]] || is_interactive || { echo "Noninteractive finish requires --yes (and --cleanup to remove stack data)." >&2; return 1; }
   path=$(resolve_photo_path "$year") || return
-  if [[ -f "$(stack_env_file "$year")" ]]; then
-    echo "Saving favorites and pausing $year before the final review..."
-    finish_favorites "$year" || return
+  work=$(mktemp -d) || return
+  trap 'rm -rf -- "$work"' EXIT
+  trap 'exit 1' HUP INT TERM
+  plan=$work/trash.json
+  pending=$(pending_trash_manifest "$year") || return
+  if [[ -n "$pending" ]]; then
+    echo 'Resuming the interrupted Trash move; keeping Immich stopped.'
+    cp -- "$pending" "$plan" || return
+  elif [[ -f "$(stack_env_file "$year")" ]]; then
+    echo "Saving favorites, collecting Trash and pausing $year before the final review..."
+    finish_favorites "$year" "$plan" || return
+  else
+    jq -cn --arg root "$path" '{version:1,photoPath:$root,complete:false,entries:[]}' > "$plan" || return
   fi
   assert_paused "$year" || return
+  validate_trash_manifest "$plan" "$path" || return
   cmd_review "$year" || return
+  preview_trash_plan "$plan" || return
   if [[ "$yes" == 0 ]]; then
     if confirm "Restore files before finishing?"; then
       cmd_restore "$year" || return
       cmd_review "$year" || return
     fi
-    confirm "Mark $year finished?" || { echo "Finish cancelled; the year remains paused."; return 0; }
+    confirm "Preserve Trash in .deleted/ and mark $year finished?" || { echo "Finish cancelled; the year remains paused."; return 0; }
   fi
   if [[ "$cleanup" == 1 ]]; then
     echo "Cleanup removes this year's Immich database, thumbnails and other stack data. Archive files and snapshots stay."
@@ -351,10 +366,19 @@ cmd_finish() {
   # Save the archive mapping before removing disposable configuration, but do not
   # mark completion until the requested cleanup has succeeded.
   remember_year "$year" "$path" || return
+  apply_trash_plan "$year" "$path" "$plan" "$pending" || {
+    echo "Trash preservation failed; stack data is retained. Retry: ./photo-tirage.sh finish $year" >&2
+    return 1
+  }
+  if jq -e '.entries | length > 0' "$plan" >/dev/null; then
+    cmd_review "$year" || return
+    echo 'Files preserved from Immich Trash (listed separately from file differences):'
+    preview_trash_plan "$plan" || return
+  fi
   if [[ "$cleanup" == 1 && -f "$(stack_env_file "$year")" ]]; then cmd_destroy "$year" --yes || return; fi
   remember_year "$year" "$path" true || return
   echo "$year is finished. Archive files and checkpoints are retained."
-}
+)
 
 discover_years() {
   local root path

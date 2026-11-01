@@ -155,9 +155,10 @@ cmd_sync_favorites() {
 }
 
 # Finishing a paused year briefly starts its existing stack to save DB-only
-# hearts. Always pause again, including on API/job failures; never clean up then.
+# hearts and optionally collect a Trash move plan. Always pause again, including
+# on API/job failures; never clean up then.
 finish_favorites() {
-  local year=$1 activity result=0
+  local year=$1 plan=${2:-} activity result=0 path
   activity=$(stack_activity "$year") || return
   case "$activity" in
     inactive)
@@ -169,7 +170,13 @@ finish_favorites() {
     active) ;;
     *) echo "Cannot inspect $year before saving favorites. Check Docker." >&2; return 1 ;;
   esac
+  if [[ "$result" == 0 ]]; then ensure_year_safety "$year" || result=$?; fi
   if [[ "$result" == 0 ]]; then sync_favorites "$year" export || result=$?; fi
+  if [[ "$result" == 0 && -n "$plan" ]]; then
+    if path=$(resolve_photo_path "$year"); then
+      collect_trash_plan "$year" "$path" "$plan" || result=$?
+    else result=$?; fi
+  fi
   compose "$year" stop || return
   return "$result"
 }

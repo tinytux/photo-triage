@@ -20,6 +20,8 @@ source "${TOOL_DIR}/lib/workflow.sh"
 source "${TOOL_DIR}/lib/restore.sh"
 # shellcheck source=lib/favorites.sh
 source "${TOOL_DIR}/lib/favorites.sh"
+# shellcheck source=lib/trash.sh
+source "${TOOL_DIR}/lib/trash.sh"
 
 usage() {
   cat <<EOF
@@ -33,7 +35,7 @@ Commands:
   open <year>                           Open the running year's browser interface
   review <year> [--session|name]         Review all changes (or just this session)
   restore <year> [options] [-- paths...] Preview and restore selected files
-  finish <year> [--yes] [--cleanup]       Review, mark finished, optionally remove stack data
+  finish <year> [--yes] [--cleanup]       Preserve Trash, review, finish; optional cleanup
   rescan <year>                         Request a new external library scan
   sync-favorites <year>                 Save hearts as Favorite XMP tags
   stop <year>                           Stop containers, keep data for resuming
@@ -56,7 +58,10 @@ Start/guide use --root. Existing years retain their original archive paths.
 Immich: http://localhost:<year> (login: admin@local / admin).
 Immich can delete originals and write XMP sidecars. Keep an independent backup.
 Finish with --cleanup to export favorites before removing stack data.
-Direct destroy bypasses favorites export; checkpoints are retained.
+Finish moves Trash originals and sidecars to <year>/.deleted/ (excluded from scans).
+Pause keeps Trash in place. Delete .deleted/ contents manually when ready.
+Do not empty Immich Trash or permanently delete before finishing.
+Direct destroy bypasses favorites export and Trash preservation; checkpoints stay.
 EOF
 }
 

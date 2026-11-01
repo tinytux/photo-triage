@@ -20,10 +20,10 @@ jobs:
           sudo apt-get install -y jq rsync shellcheck
       - name: Check Bash syntax and static analysis
         run: |
-          for script in photo-tirage.sh lib/*.sh; do
+          for script in photo-tirage.sh lib/*.sh tests/*.sh; do
             bash -n "$script" || exit 1
           done
-          shellcheck --severity=warning -x photo-tirage.sh lib/*.sh
+          shellcheck --severity=warning -x photo-tirage.sh lib/*.sh tests/*.sh
       - name: Verify Compose CLI is available for configuration tests
         run: docker compose version
       - name: Run regression tests

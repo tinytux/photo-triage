@@ -62,9 +62,10 @@ launches. Choose a year, then:
    waits for metadata import, restores hearts from `Favorite` tags, and opens your
    browser. Log in with **`admin@local` / `admin`**. The first checkpoint is a full
    copy and can take a while, as can the first metadata import.
-2. Review, rate, tag, favorite, and delete photos in Immich. Before cleanup,
-   review Immich's Trash and permanently delete the items you want removed from
-   disk. Moving a photo to Trash alone does not remove its original file.
+2. Review, rate, tag, favorite, and use Immich's normal **Delete** action to put
+   unwanted photos in **Trash**. Leave them there; Finish preserves their files
+   in the year's `.deleted/` folder. Restore from Immich Trash to undo a selection
+   before finishing.
    Thumbnail and other background processing can continue; the launcher shows scan
    activity and available photo/video counts when supported.
 3. **Pause** stops the year while keeping its data. Start/Resume continues your work
@@ -73,9 +74,11 @@ launches. Choose a year, then:
 4. **Review changes** shows everything that changed since you began that year.
    Choose **This session** to compare with the latest checkpoint instead.
 5. **Finish year** saves hearts as `Favorite` XMP tags, waits for sidecar writes,
-   pauses Immich, reviews the full year's changes, offers recovery, and marks the
-   year finished. Keep its temporary Immich data, or choose cleanup
-   to reclaim that space. Archive files and checkpoints remain available.
+   collects the year's Trash, pauses Immich, and previews the files to preserve.
+   After confirmation, it saves a checkpoint and moves those files into `.deleted/`,
+   reviews the changes, and marks the year finished. Keep its temporary Immich
+   data, or choose cleanup to reclaim that space. Archive files and checkpoints
+   remain available.
 
 You can reopen a finished year with Start/Resume. Its original checkpoint stays
 the baseline. Multiple years can run in parallel, each with its own database,
@@ -142,10 +145,57 @@ usable scan status, the tool reports **Import status unavailable**. An idle scan
 queue never implies that all background work is finished.
 
 Review compares files on disk. Items still in Immich's Trash, album membership,
-and other database-only changes do not appear in that comparison. Cleanup discards
-the Trash state; originals still on disk will be imported again on a later start.
-The launcher does not empty Trash for you. See Immich's
-[deletion behavior](https://docs.immich.app/FAQ/) before permanently deleting files.
+and other database-only changes do not appear in that comparison until Finish
+actually moves the files. Finish also lists the preserved Trash files separately.
+
+### Deleted photos stay in `.deleted/`
+
+Use Immich's normal **Delete → Trash** workflow. At **Finish year**, the launcher
+moves trashed originals and their XMP sidecars into the same year's `.deleted/`
+directory, preserving relative paths:
+
+```text
+2023/holiday/photo.jpg      → 2023/.deleted/holiday/photo.jpg
+2023/holiday/photo.jpg.xmp  → 2023/.deleted/holiday/photo.jpg.xmp
+```
+
+Linked Live Photo videos are included. Both `photo.jpg.xmp` and `photo.xmp` sidecars
+are preserved when present. A sidecar or linked video still needed by a kept asset
+is copied, leaving its original available. Generated videos outside the archive
+are disposable Immich data; the embedded original remains in its photo.
+
+`.deleted/` is excluded from Immich scans, including after restarting or recreating
+the stack. Existing custom library exclusions are preserved. The launcher never
+purges `.deleted/`; delete its contents manually when you are ready. Checkpoints
+include it, so deleting a file there does not remove retained checkpoint copies.
+
+**Pause**, **stop-all**, and **down** do not move Trash files. Finishing a paused
+year briefly starts its existing stack to export metadata and read Trash, then
+stops it before moving files. Interactive Finish previews and confirms the moves;
+`finish <year> --yes` confirms them without prompting. Avoid editing the archive
+or continuing to use Immich while Finish runs.
+
+Finish takes a checkpoint before the first move. Existing destinations are never
+overwritten: resolve a reported collision manually, then retry. A persistent move
+manifest records each file's checksum and progress. If a move fails or is interrupted,
+the database is retained and the year stays unfinished. Retry `finish <year>` to
+resume with Immich stopped; Start refuses while a move is unfinished. Do not remove
+pending manifests or their recovery checkpoint. A missing Trash original without
+a recorded successful move must be recovered before finishing.
+
+Before Finish, Immich's Restore button works normally. After files move, restore
+them from `.deleted/` to their original paths and rescan, or use the checkpoint
+restore command. If the retained database still lists the asset in Trash, restore
+its entry in Immich after returning the files. Retained Trash entries refer to the old paths and cannot
+move files back from `.deleted/` for you.
+
+Startup and resume verify that Trash is enabled with at least **36,500 days** of
+retention. This is a long retention period, not an indefinite-retention setting.
+Do not use **Empty Trash** or **Delete permanently** before Finish: those native
+Immich actions can remove originals before the launcher preserves them. The launcher
+never calls those actions. Direct `destroy` bypasses Trash preservation and favorites
+export; prefer `finish --cleanup`. See Immich's
+[deletion behavior](https://docs.immich.app/FAQ/).
 
 ### Favorites in XMP
 
@@ -249,6 +299,7 @@ photo-tirage/
   stacks/<year>/upload/               generated Immich data
   stacks/<year>/pgdata/               PostgreSQL data
   snapshots/<year>/.workflow.json     archive path and completion state
+  snapshots/<year>/.trash-moves/      persistent Trash move manifests
   snapshots/<year>/<timestamp>/       completed checkpoints
 ```
 
@@ -289,6 +340,9 @@ to reclaim its stopped, verified stack directory before removal.
 - **Favorites synchronization fails:** inspect failed library, metadata, and
   sidecar jobs in Immich's administration interface, retry them, then retry the
   command. A failed finish keeps the database for another attempt.
+- **Trash preservation fails:** resolve the named missing file, permission issue,
+  or destination collision, then retry `finish <year>`. An interrupted move resumes
+  from its manifest without starting Immich or overwriting preserved files.
 - **Storage fills up:** stop the year, check `snapshots 2023`, and free space.
   `finish 2023 --yes --cleanup` removes disposable stack data after exporting
   favorites; checkpoints require separate, manual pruning.
@@ -296,8 +350,8 @@ to reclaim its stopped, verified stack directory before removal.
 ## Development checks
 
 ```sh
-for script in photo-tirage.sh lib/*.sh; do bash -n "$script" || exit 1; done
-shellcheck --severity=warning -x photo-tirage.sh lib/*.sh
+for script in photo-tirage.sh lib/*.sh tests/*.sh; do bash -n "$script" || exit 1; done
+shellcheck --severity=warning -x photo-tirage.sh lib/*.sh tests/*.sh
 python3 -B -m unittest discover -s tests -v
 ```
 
@@ -305,10 +359,19 @@ Tests use temporary archives and mocked Docker, HTTP, and browser actions. They 
 not start containers or touch the real archive. Compose configuration tests only
 need the CLI, not a running daemon.
 
-GitHub Actions runs these checks on pushes and pull requests. Before releasing,
-also try the complete start, edit, finish/cleanup, and restore workflow against
-copies of a few photos with the pinned Immich images; mocked tests do not verify
-live container behavior.
+GitHub Actions runs these checks on pushes and pull requests. To test the real
+pinned Immich containers, run the opt-in smoke test:
+
+```sh
+bash tests/smoke_trash.sh
+```
+
+It generates synthetic images under `/tmp`, uses an isolated Compose project and
+model volume, and tests Delete → Trash → Finish → `.deleted/`, sidecar preservation,
+and exclusion after restart/rescan. It removes its containers, volume, and temporary
+data afterward. It requires Docker access, Python 3, and the host tools listed above;
+images are downloaded if needed. Machine-learning features are disabled in this
+test's server configuration to avoid model downloads. Your archive is not used.
 
 ## License
 

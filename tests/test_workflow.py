@@ -46,6 +46,8 @@ configure_immich() { echo configure >> "$PWD/events"; }
 verified_library() { echo library; }
 show_import_status() { echo 'Import scan status'; }
 sync_favorites() { printf 'favorites %s %s\\n' "$1" "$2" >> "$PWD/events"; }
+ensure_year_safety() { echo safety >> "$PWD/events"; }
+collect_trash_plan() { jq -cn --arg root "$2" '{version:1,photoPath:$root,complete:false,entries:[]}' > "$3"; }
 open_browser() { echo browser >> "$PWD/events"; }
 '''
 
@@ -151,6 +153,7 @@ jq -e '.finished == false' "$(workflow_file 2023)" >/dev/null
         self.assertNotIn("configure", events)
         self.assertNotIn("up -d", events)
         self.assertEqual(events.count("browser"), 1)
+        self.assertEqual(events.count("safety"), 2)
 
     def test_stopped_start_snapshots_and_failed_setup_can_retry(self):
         result = self.bash(self.prepare_stack() + '''
@@ -369,7 +372,7 @@ rm -f archive/2023/keep.jpg
 remember_year 2023 "$PWD/archive/2023"
 take_snapshot 2023 "$PWD/archive/2023" >/dev/null
 rm archive/2023/keep.jpg
-cp() { touch "$PWD/copy-ready"; sleep 30; }
+cp() { sleep 30 & local child=$!; touch "$PWD/copy-ready"; wait "$child"; }
 cmd_restore 2023 --yes -- keep.jpg
 '''
         process = subprocess.Popen(

@@ -92,16 +92,20 @@ get_admin_user_id() {
 ensure_library() {
   local base_url=$1 token=$2 owner_id=$3 import_path=$4 name=$5
   local auth_header="Authorization: Bearer ${token}"
-  local library_id
+  local library_id libraries exclusions payload
 
-  library_id=$(curl --connect-timeout 3 --max-time 15 -fsS "${base_url}/api/libraries" -H "$auth_header" \
-    | jq -r --arg p "$import_path" '
+  libraries=$(curl --connect-timeout 3 --max-time 15 -fsS "${base_url}/api/libraries" -H "$auth_header") || return
+  library_id=$(jq -r --arg p "$import_path" '
         if type != "array" then error("Expected a library array") else
           [.[] | select(any(.importPaths[]?; . == $p))][0]
           | if . == null then "" else
               .id | if type == "string" and length > 0 then . else error("Missing library id") end
             end
-        end') || return
+        end' <<< "$libraries") || return
+  exclusions=$(jq -ce --arg id "$library_id" '
+    ([.[] | select(.id == $id)][0].exclusionPatterns // []) |
+    select(type == "array" and all(.[]; type == "string"))
+  ' <<< "$libraries") || return
 
   if [[ -z "$library_id" ]]; then
     library_id=$(curl --connect-timeout 3 --max-time 15 -fsS -X POST "${base_url}/api/libraries" -H "$auth_header" \
@@ -110,9 +114,12 @@ ensure_library() {
       | jq -er '.id | strings | select(length > 0)') || return
   fi
 
+  payload=$(jq -cn --arg path "$import_path" --argjson exclusions "$exclusions" '
+    {importPaths:[$path],exclusionPatterns:($exclusions +
+      ["**/.deleted/**","**/*.xmp_original","**/*_original.xmp","**/*_original"] | unique)}') || return
   curl --connect-timeout 3 --max-time 15 -fsS -X PUT "${base_url}/api/libraries/${library_id}" -H "$auth_header" \
     -H 'Content-Type: application/json' \
-    -d "{\"importPaths\":[\"${import_path}\"],\"exclusionPatterns\":[\"**/*.xmp_original\",\"**/*_original.xmp\",\"**/*_original\"]}" \
+    -d "$payload" \
     >/dev/null || return
 
   echo "$library_id"
@@ -144,6 +151,7 @@ configure_immich() {
   token=$(get_access_token "$base_url") || return
   owner_id=$(get_admin_user_id "$base_url" "$token") || return
   enable_user_preferences "$base_url" "$token" || return
+  ensure_trash_retention "$base_url" "$token" || return
   library_id=$(ensure_library "$base_url" "$token" "$owner_id" "$import_path" "Year ${year}") || return
   trigger_scan "$base_url" "$token" "$library_id"
 }
