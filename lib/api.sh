@@ -2,9 +2,9 @@
 # Curl/jq helpers for configuring Immich (admin user + external library) over its REST API.
 set -euo pipefail
 
-ADMIN_EMAIL="admin@local"
-ADMIN_PASSWORD="admin"
-ADMIN_NAME="Admin"
+ADMIN_EMAIL=${PHOTO_TRIAGE_ADMIN_EMAIL:-admin@local}
+ADMIN_PASSWORD=${PHOTO_TRIAGE_ADMIN_PASSWORD:-admin}
+ADMIN_NAME=${PHOTO_TRIAGE_ADMIN_NAME:-Admin}
 
 # wait_for_server <base_url> <timeout_seconds>
 wait_for_server() {
@@ -21,9 +21,11 @@ wait_for_server() {
 
 # A login without an attempted signup, used when inspecting an existing session.
 login_token() {
+  local payload
+  payload=$(jq -cn --arg email "$ADMIN_EMAIL" --arg password "$ADMIN_PASSWORD" '{email:$email,password:$password}') || return
   curl --connect-timeout 3 --max-time 15 -fsS -X POST "$1/api/auth/login" \
     -H 'Content-Type: application/json' \
-    -d "{\"email\":\"${ADMIN_EMAIL}\",\"password\":\"${ADMIN_PASSWORD}\"}" \
+    -d "$payload" \
     | jq -er '.accessToken | strings | select(length > 0)'
 }
 
@@ -68,12 +70,13 @@ show_import_status() {
 }
 
 # get_access_token <base_url>
-# Signs up the fixed local admin on first run, then logs in. Prints the access token.
+# Signs up the configured admin on first run, then logs in. Prints the access token.
 get_access_token() {
-  local base_url=$1
+  local base_url=$1 payload
+  payload=$(jq -cn --arg email "$ADMIN_EMAIL" --arg password "$ADMIN_PASSWORD" --arg name "$ADMIN_NAME" '{email:$email,password:$password,name:$name}') || return
   curl --connect-timeout 3 --max-time 15 -fsS -X POST "${base_url}/api/auth/admin-sign-up" \
     -H 'Content-Type: application/json' \
-    -d "{\"email\":\"${ADMIN_EMAIL}\",\"password\":\"${ADMIN_PASSWORD}\",\"name\":\"${ADMIN_NAME}\"}" \
+    -d "$payload" \
     >/dev/null 2>&1 || true # ignore failure: admin already exists after the first run
 
   login_token "$base_url"

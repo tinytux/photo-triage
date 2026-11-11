@@ -61,7 +61,7 @@ assert_no_pending_trash() {
   local pending
   pending=$(pending_trash_manifest "$1") || return
   [[ -z "$pending" ]] || {
-    echo "Finish the interrupted Trash move before starting $1: ./photo-tirage.sh finish $1" >&2; return 1;
+    echo "Finish the interrupted Trash move before starting $1: ./photo-triage.sh finish $1" >&2; return 1;
   }
 }
 
@@ -71,6 +71,18 @@ trash_already_moved() {
     [[ -f "$file" ]] || continue
     if jq -e --arg source "$relative" 'any(.entries[]; .source == $source and .action == "move" and .done == true)' "$file" >/dev/null; then return 0; fi
   done
+  # Managed reconciliation can also move/retire paths (including outside
+  # renames). Accept missing Trash originals only with a verified recovery copy.
+  local retired="$SNAPSHOTS_ROOT/$year/.sync-retired.json" transaction digest backup
+  if [[ -f "$retired" ]]; then
+    transaction=$(jq -er --arg path "$relative" '.[$path].transaction | strings | select(test("^[0-9a-f]{32}$"))' "$retired") || return 1
+    digest=$(jq -er --arg path "$relative" '.[$path].sha256 | strings | select(test("^[0-9a-f]{64}$"))' "$retired") || return 1
+    file="$SNAPSHOTS_ROOT/$year/.sync-files/transactions/$transaction.json"
+    backup="$SNAPSHOTS_ROOT/$year/.sync-files/checkpoints/$transaction/$relative"
+    [[ -f "$file" && -f "$backup" && ! -L "$backup" ]] || return 1
+    jq -e '.complete == true' "$file" >/dev/null || return 1
+    [[ $(trash_digest "$backup") == "$digest" ]] && return 0
+  fi
   return 1
 }
 

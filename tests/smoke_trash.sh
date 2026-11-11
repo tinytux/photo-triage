@@ -3,8 +3,8 @@
 set -euo pipefail
 
 PROJECT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-# shellcheck source=photo-tirage.sh
-source "$PROJECT_DIR/photo-tirage.sh"
+# shellcheck source=photo-triage.sh
+source "$PROJECT_DIR/photo-triage.sh"
 require_tools python3 docker jq curl rsync flock sha256sum || exit 1
 require_docker || exit 1
 # Shell variables override Compose dotenv values. Do not inherit any host path
@@ -13,8 +13,8 @@ unset COMPOSE_PROJECT_NAME YEAR WEB_PORT DB_USERNAME DB_PASSWORD DB_DATABASE_NAM
 unset PHOTO_PATH UPLOAD_LOCATION DB_DATA_LOCATION PUID PGID
 export IMMICH_VERSION=$IMMICH_VERSION_DEFAULT
 
-SMOKE_ROOT=$(mktemp -d /tmp/photo-tirage-smoke.XXXXXX)
-SMOKE_PROJECT="photo-tirage-smoke-${SMOKE_ROOT##*.}"
+SMOKE_ROOT=$(mktemp -d /tmp/photo-triage-smoke.XXXXXX)
+SMOKE_PROJECT="photo-triage-smoke-${SMOKE_ROOT##*.}"
 SMOKE_PROJECT=${SMOKE_PROJECT,,}
 SMOKE_YEAR=9876
 TOOL_DIR=$SMOKE_ROOT/tool

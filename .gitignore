@@ -1,5 +1,9 @@
 # Local archive selection and Immich runtime state
 /.photo-triage.json
+/.photo-triage.conf
+/.photo-triage-sync.json
+/.local-tools/
+/.photo-triage-reports/
 /stacks
 /snapshots
 

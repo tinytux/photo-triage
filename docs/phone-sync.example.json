@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "sources": [
+    {
+      "id": "user1",
+      "path": "/srv/photos/photosync/user1/phone1"
+    },
+    {
+      "id": "user2",
+      "path": "/srv/photos/photosync/user2/phone2"
+    }
+  ],
+  "archive_root": "/srv/media/sync",
+  "timestamp_timezone": "UTC",
+  "state_root": "/srv/media/photo-triage/source-sync",
+  "web_host": "192.0.2.10",
+  "remote": {
+    "host": "user@server",
+    "container": 100,
+    "user": "photo-triage",
+    "tool_root": "/opt/photo-triage",
+    "working_root": "/srv/photos",
+    "ssh_options": []
+  }
+}

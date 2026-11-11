@@ -17,7 +17,7 @@ PROJECT = Path(__file__).resolve().parents[1]
 
 class RegressionTests(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(prefix="photo-tirage-test-")
+        self.temp = tempfile.TemporaryDirectory(prefix="photo-triage-test-")
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         self.tool = self.root / "tool $literal's \\path:space"
@@ -27,7 +27,9 @@ class RegressionTests(unittest.TestCase):
         self.live.mkdir(parents=True)
         (self.live / "keep.jpg").write_text("original photo")
         self.prefix = f"""
-source {shlex.quote(str(PROJECT / 'photo-tirage.sh'))}
+source {shlex.quote(str(PROJECT / 'photo-triage.sh'))}
+# Never let a developer's managed profile dispatch fixture commands to real data.
+unset PHOTO_TRIAGE_SYNC_CONFIG PHOTO_TRIAGE_SYNC_WORKER PHOTO_TRIAGE_EXIFTOOL
 TOOL_DIR={shlex.quote(str(self.tool))}
 STACKS_DIR="$TOOL_DIR/stacks"
 SNAPSHOTS_ROOT="$TOOL_DIR/snapshots"
@@ -170,7 +172,7 @@ take_snapshot 2023 "$PWD/archive/2023"
                 process.communicate()
         self.assertEqual(self.bash('latest_snapshot 2023').stdout, "")
 
-    def test_baseline_covers_previous_sessions_and_legacy_names(self):
+    def test_baseline_covers_previous_sessions(self):
         result = self.bash('''
 first=$(take_snapshot 2023 "$PWD/archive/2023")
 rm archive/2023/keep.jpg
@@ -211,16 +213,6 @@ compose 2023 config --format json
         self.assertEqual(sources["/data"], str(self.tool / "stacks/2023/upload"))
         database = config["services"]["database"]["volumes"][0]["source"].replace("$$", "$")
         self.assertEqual(database, str(self.tool / "stacks/2023/pgdata"))
-
-    def test_legacy_relative_path_uses_compose_directory(self):
-        self.require_compose()
-        self.bash('''
-ensure_env_file 2023 ./archive >/dev/null
-sed -i 's|^PHOTO_PATH=.*|PHOTO_PATH=../archive/2023|' "$STACKS_DIR/2023/.env"
-[[ $(stack_photo_path 2023) == "$PWD/archive/2023" ]]
-snapshot=$(cmd_snapshot 2023)
-[[ -f "$snapshot/keep.jpg" ]]
-''')
 
     def test_api_failures_propagate_without_triggering_scan(self):
         mock = '''

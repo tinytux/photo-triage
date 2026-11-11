@@ -1,4 +1,4 @@
-# photo-tirage
+# photo-triage
 
 Review your local photo archive one year at a time using a disposable
 [Immich](https://github.com/immich-app/immich) instance. Keep your existing folders
@@ -14,7 +14,7 @@ live on this machine and cannot protect you against disk failure.
 Use a GNU/Linux host with Bash 4.4 or newer, Docker Engine and the Docker Compose
 plugin (`docker compose`), `rsync`, `flock` (util-linux), `jq`, and `curl`.
 Standard GNU utilities, including `realpath` and `readlink`, are also required.
-macOS, Windows, and the legacy `docker-compose` command are not supported.
+macOS, Windows, and the `docker-compose` command are not supported.
 Python 3 and ShellCheck are needed only for development checks.
 
 Clone or download this repository, then open its directory in a terminal. On
@@ -49,18 +49,25 @@ No `.env` setup is required: `.env.template` is a reference, and the launcher
 generates each year's configuration. From the repository directory, run:
 
 ```sh
-./photo-tirage.sh guide --root /path/to/photos
+./photo-triage.sh guide --root /path/to/photos
 ```
 
 ## Everyday workflow
 
-Run `./photo-tirage.sh` for the guide. On the first launch, choose the archive root
+For the two-phone workflow with Proxmox working copies, see
+[Managed phone imports](docs/phone-sync.md). That optional mode reads both phone
+folders without modifying them, imports new content on Start, and publishes the
+curated year and `.deleted/` on Finish. It requires Python 3.11+, ExifTool, and SSH
+in addition to the dependencies above. The default local workflow follows below.
+
+Run `./photo-triage.sh` for the guide. On the first launch, choose the archive root
 containing folders such as `2023/` and `2024/`. The root is remembered for later
 launches. Choose a year, then:
 
 1. **Start/Resume** saves a checkpoint, starts Immich, configures the library,
    waits for metadata import, restores hearts from `Favorite` tags, and opens your
-   browser. Log in with **`admin@local` / `admin`**. The first checkpoint is a full
+   browser. Log in with **`admin@local` / `admin`** for the local defaults, or your
+   configured credentials. The first checkpoint is a full
    copy and can take a while, as can the first metadata import.
 2. Review, rate, tag, favorite, and use Immich's normal **Delete** action to put
    unwanted photos in **Trash**. Leave them there; Finish preserves their files
@@ -90,38 +97,55 @@ archive mount, permissions, or Docker. The advanced menu provides manual
 checkpoints, checkpoint listing, rescanning, favorites synchronization, and server logs. Press Ctrl-C to stop
 following logs, then relaunch the guide when needed.
 
-Only the web interface is published to the host, bound to `127.0.0.1`. This tool
-uses fixed credentials and is intended for a single-user local workstation;
-keep the interface on loopback. Containers never restart automatically after reboot,
+Only the web interface is published to the host, bound to `127.0.0.1` by default.
+The local defaults are `admin@local` / `admin`. For a trusted LAN deployment,
+create a private `.photo-triage.conf` in the repository directory, with mode `600`:
+
+```sh
+PHOTO_TRIAGE_BIND_ADDRESS=0.0.0.0
+PHOTO_TRIAGE_WEB_HOST=192.0.2.10
+PHOTO_TRIAGE_ADMIN_EMAIL=admin@local
+PHOTO_TRIAGE_ADMIN_PASSWORD='replace-with-a-strong-password'
+```
+
+This is trusted shell configuration, automatically loaded by the launcher and
+ignored by Git. Set it before creating the first year; for an existing account,
+its actual password must match the configured password. The launcher refuses LAN
+startup with the default `admin` password and never prints a configured password.
+Internal API calls continue to use localhost. All people using this account share
+review decisions and administrative access. Restrict access to your trusted LAN.
+See [the Proxmox deployment notes](docs/pve-setup.md) for this installation.
+
+Containers never restart automatically after reboot,
 a crash, or a Docker restart. Only starting the year brings them up. Use
 `stop-all` to stop every saved year stack; its data remains available to start
 again later.
 
 ## Explicit commands
 
-Run `./photo-tirage.sh --help` to list commands and options. Running
+Run `./photo-triage.sh --help` to list commands and options. Running
 without arguments outside a terminal prints help; it never waits for input.
 
 ```sh
-./photo-tirage.sh guide [--root /path/to/archive]
-./photo-tirage.sh start 2023 [--root /path/to/archive] [--open]
-./photo-tirage.sh open 2023
-./photo-tirage.sh stop 2023
-./photo-tirage.sh stop-all                    # stop every saved year stack
-./photo-tirage.sh status 2023
-./photo-tirage.sh review 2023                 # all changes since the earliest checkpoint
-./photo-tirage.sh review 2023 --session       # changes since the latest checkpoint
-./photo-tirage.sh review 2023 <name>          # compare with a named checkpoint
-./photo-tirage.sh finish 2023                 # guided final review and optional cleanup
-./photo-tirage.sh finish 2023 --yes           # pause, review, finish; keep stack data
-./photo-tirage.sh finish 2023 --yes --cleanup # also remove the stack's temporary data
-./photo-tirage.sh rescan 2023
-./photo-tirage.sh sync-favorites 2023         # running year: save hearts as XMP tags
-./photo-tirage.sh snapshot 2023
-./photo-tirage.sh snapshots 2023
-./photo-tirage.sh logs 2023 immich-server
-./photo-tirage.sh down 2023                    # remove containers, keep their data
-./photo-tirage.sh destroy 2023 --yes           # remove containers and stack data
+./photo-triage.sh guide [--root /path/to/archive]
+./photo-triage.sh start 2023 [--root /path/to/archive] [--open]
+./photo-triage.sh open 2023
+./photo-triage.sh stop 2023
+./photo-triage.sh stop-all                    # stop every saved year stack
+./photo-triage.sh status 2023
+./photo-triage.sh review 2023                 # all changes since the earliest checkpoint
+./photo-triage.sh review 2023 --session       # changes since the latest checkpoint
+./photo-triage.sh review 2023 <name>          # compare with a named checkpoint
+./photo-triage.sh finish 2023                 # guided final review and optional cleanup
+./photo-triage.sh finish 2023 --yes           # pause, review, finish; keep stack data
+./photo-triage.sh finish 2023 --yes --cleanup # also remove the stack's temporary data
+./photo-triage.sh rescan 2023
+./photo-triage.sh sync-favorites 2023         # running year: save hearts as XMP tags
+./photo-triage.sh snapshot 2023
+./photo-triage.sh snapshots 2023
+./photo-triage.sh logs 2023 immich-server
+./photo-triage.sh down 2023                    # remove containers, keep their data
+./photo-triage.sh destroy 2023 --yes           # remove containers and stack data
 ```
 
 Without `--open`, explicit `start` prints the URL instead of opening a browser.
@@ -223,24 +247,23 @@ number of seconds for larger imports. API errors, failed jobs, and timeouts abor
 finishing before completion or cleanup. Retry failed jobs in Immich and run the
 command again. No new host dependencies are needed.
 
-### Review and checkpoint compatibility
+### Review and checkpoints
 
 `review` reports counts and filenames for deleted, modified, and added files.
 It uses checksums to detect content changes, including edits that preserved file
 size and timestamp. Large archives may take time to compare. Filenames are printed
 with shell escaping so spaces, tabs, and newlines stay distinguishable.
 
-The `diff` command retains its latest-checkpoint default and sectioned output;
-it also uses checksums to detect content changes:
+The `diff` command compares against the latest checkpoint by default and uses
+checksums to detect content changes:
 
 ```sh
-./photo-tirage.sh diff 2023
-./photo-tirage.sh diff 2023 --baseline
-./photo-tirage.sh diff 2023 <name>
+./photo-triage.sh diff 2023
+./photo-triage.sh diff 2023 --baseline
+./photo-triage.sh diff 2023 <name>
 ```
 
-The baseline is the **earliest retained checkpoint**, including checkpoints from
-earlier versions. Removing that checkpoint changes the baseline. `destroy` does
+The baseline is the **earliest retained checkpoint**. Removing that checkpoint changes the baseline. `destroy` does
 not mark a year finished; use `finish` for the final review and completion state.
 
 ## Recover selected files
@@ -248,8 +271,8 @@ not mark a year finished; use `finish` for the final review and completion state
 Pause the year first, then choose **Restore files** in the guide or run:
 
 ```sh
-./photo-tirage.sh stop 2023
-./photo-tirage.sh restore 2023
+./photo-triage.sh stop 2023
+./photo-triage.sh restore 2023
 ```
 
 Choose a checkpoint, select numbered deleted or modified files, and review the
@@ -260,13 +283,13 @@ For explicit paths, put paths relative to the year folder after `--`:
 
 ```sh
 # Preview; asks for confirmation in a terminal, refuses to write outside one.
-./photo-tirage.sh restore 2023 -- 'holiday/day 1.jpg'
+./photo-triage.sh restore 2023 -- 'holiday/day 1.jpg'
 
 # Restore a missing file from the earliest retained checkpoint without prompting.
-./photo-tirage.sh restore 2023 --yes -- 'holiday/day 1.jpg'
+./photo-triage.sh restore 2023 --yes -- 'holiday/day 1.jpg'
 
 # Explicitly replace an existing file from a named checkpoint.
-./photo-tirage.sh restore 2023 --snapshot 20261030-120000 --overwrite --yes -- 'holiday/day 1.jpg'
+./photo-triage.sh restore 2023 --snapshot 20261030-120000 --overwrite --yes -- 'holiday/day 1.jpg'
 ```
 
 Noninteractive writes require `--yes`; existing files also require `--overwrite`.
@@ -291,7 +314,7 @@ default; unattended cleanup requires both `--yes` and `--cleanup`.
 ## Storage and checkpoints
 
 ```text
-photo-tirage/
+photo-triage/
   .photo-triage.json                  remembered archive root
   stacks/<year>/.env                  generated per-year configuration
   stacks/<year>/.configured           successful setup marker
@@ -335,7 +358,7 @@ to reclaim its stopped, verified stack directory before removal.
   creates root-owned files and runs Immich as root, so use your normal account.
 - **No years or unavailable archive:** verify the mount and choose the directory
   containing the year folders with `guide --root /path/to/photos`.
-- **Server startup fails:** inspect `./photo-tirage.sh logs 2023 immich-server`,
+- **Server startup fails:** inspect `./photo-triage.sh logs 2023 immich-server`,
   stop following logs with Ctrl-C, fix the reported error, and retry `start 2023`.
 - **Favorites synchronization fails:** inspect failed library, metadata, and
   sidecar jobs in Immich's administration interface, retry them, then retry the
@@ -350,8 +373,8 @@ to reclaim its stopped, verified stack directory before removal.
 ## Development checks
 
 ```sh
-for script in photo-tirage.sh lib/*.sh tests/*.sh; do bash -n "$script" || exit 1; done
-shellcheck --severity=warning -x photo-tirage.sh lib/*.sh tests/*.sh
+for script in photo-triage.sh lib/*.sh tests/*.sh; do bash -n "$script" || exit 1; done
+shellcheck --severity=warning -x photo-triage.sh lib/*.sh tests/*.sh
 python3 -B -m unittest discover -s tests -v
 ```
 

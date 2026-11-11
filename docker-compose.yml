@@ -22,11 +22,13 @@ services:
       - DB_DATABASE_NAME=${DB_DATABASE_NAME}
       - REDIS_HOSTNAME=redis
     ports:
-      # Bound to loopback only; the year number doubles as the port so stacks never collide
-      - "127.0.0.1:${WEB_PORT}:2283"
+      # Loopback by default; LAN deployments explicitly opt in through private settings.
+      - "${PHOTO_TRIAGE_BIND_ADDRESS:-127.0.0.1}:${WEB_PORT}:2283"
     depends_on:
-      - redis
-      - database
+      redis:
+        condition: service_healthy
+      database:
+        condition: service_healthy
     restart: "no"
     healthcheck:
       disable: false

@@ -62,7 +62,7 @@ resolve_photo_path() {
     printf '%s\n' "$actual"
   elif [[ -n "$saved" ]]; then printf '%s\n' "$saved"
   else
-    echo "No saved archive path for $year. Run: ./photo-tirage.sh start $year --root <archive_root>" >&2
+    echo "No saved archive path for $year. Run: ./photo-triage.sh start $year --root <archive_root>" >&2
     return 1
   fi
 }
@@ -114,7 +114,7 @@ assert_paused() {
   local activity; activity=$(stack_activity "$1") || return
   case "$activity" in
     inactive) return 0 ;;
-    active) echo "Pause $1 before restoring: ./photo-tirage.sh stop $1" >&2 ;;
+    active) echo "Pause $1 before restoring: ./photo-triage.sh stop $1" >&2 ;;
     *) echo "Cannot verify that $1 is paused. Check Docker before restoring." >&2 ;;
   esac
   return 1
@@ -168,6 +168,10 @@ stack_owns_port() {
 
 preflight_start() {
   local year=$1 path=$2 location available
+  if [[ "$PHOTO_TRIAGE_BIND_ADDRESS" != 127.0.0.1 && "$ADMIN_PASSWORD" == admin ]]; then
+    echo 'LAN access requires PHOTO_TRIAGE_ADMIN_PASSWORD in .photo-triage.conf (not the default admin password).' >&2
+    return 1
+  fi
   require_tools jq curl rsync flock realpath find cp mv mktemp du df readlink sort date || return
   require_docker || return
   [[ -d "$path" && -r "$path" && -w "$path" && -x "$path" ]] || {
@@ -246,12 +250,14 @@ start_year() {
     touch "$STACKS_DIR/$year/.configured" || return
   fi
   ensure_year_safety "$year" || return
+  refresh_sync_metadata "$year" || return
   sync_favorites "$year" restore || return
   remember_year "$year" "$path" false || return
   if [[ "$root_explicit" == 1 || ! -f "$TOOL_DIR/.photo-triage.json" ]]; then remember_root "$root" || return; fi
-  printf '\nServer ready for %s\n  URL: %s\n  Login: admin@local / admin\n  Archive: %s\n' "$year" "$base_url" "$path"
+  printf '\nServer ready for %s\n  URL: %s\n  Login: %s (%s)\n  Archive: %s\n' "$year" "$(web_url "$year")" "$ADMIN_EMAIL" \
+    "$(if [[ "$ADMIN_PASSWORD" == admin ]]; then printf 'password: admin'; else printf 'configured password'; fi)" "$path"
   show_import_status "$base_url" "$year"
-  if [[ "$browser" == 1 ]]; then open_browser "$base_url"; fi
+  if [[ "$browser" == 1 ]]; then open_browser "$(web_url "$year")"; fi
 }
 
 archive_outside_storage() {
@@ -300,8 +306,8 @@ open_browser() (
 )
 
 cmd_open() {
-  [[ $(stack_activity "$1") == active ]] || { echo "Start the year first: ./photo-tirage.sh start $1" >&2; return 1; }
-  open_browser "http://localhost:$1"
+  [[ $(stack_activity "$1") == active ]] || { echo "Start the year first: ./photo-triage.sh start $1" >&2; return 1; }
+  open_browser "$(web_url "$1")"
 }
 
 cmd_rescan() {
@@ -367,7 +373,7 @@ cmd_finish() (
   # mark completion until the requested cleanup has succeeded.
   remember_year "$year" "$path" || return
   apply_trash_plan "$year" "$path" "$plan" "$pending" || {
-    echo "Trash preservation failed; stack data is retained. Retry: ./photo-tirage.sh finish $year" >&2
+    echo "Trash preservation failed; stack data is retained. Retry: ./photo-triage.sh finish $year" >&2
     return 1
   }
   if jq -e '.entries | length > 0' "$plan" >/dev/null; then

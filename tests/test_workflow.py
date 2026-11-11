@@ -476,13 +476,13 @@ if with_year_lock 2023 touch "$PWD/should-not-exist"; then exit 90; fi
 ''')
 
     def test_actual_executable_opens_guide_in_a_terminal(self):
-        shutil.copy(fixtures.PROJECT / "photo-tirage.sh", self.tool)
+        shutil.copy(fixtures.PROJECT / "photo-triage.sh", self.tool)
         shutil.copytree(fixtures.PROJECT / "lib", self.tool / "lib")
         master, slave = pty.openpty()
         env = os.environ.copy()
         env.pop("ARCHIVE_ROOT", None)
         process = subprocess.Popen(
-            [str(self.tool / "photo-tirage.sh")], cwd=self.root,
+            [str(self.tool / "photo-triage.sh")], cwd=self.root,
             stdin=slave, stdout=slave, stderr=slave, env=env,
         )
         os.close(slave)

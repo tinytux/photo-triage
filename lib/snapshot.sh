@@ -7,7 +7,6 @@ SNAPSHOTS_ROOT="${TOOL_DIR}/snapshots"
 snapshots_dir_for() { echo "${SNAPSHOTS_ROOT}/$1"; }
 
 # completed_snapshots <year> - chronological paths; excludes staging directories.
-# Timestamp-only names from older versions remain supported.
 completed_snapshots() {
   local dir; dir=$(snapshots_dir_for "$1")
   [[ -d "$dir" ]] || return 0
@@ -68,14 +67,14 @@ select_snapshot() {
   else
     snapshot=$(latest_snapshot "$year") || return
   fi
-  [[ -n "$snapshot" ]] || { echo "No snapshots for ${year} yet. Run: photo-tirage.sh snapshot ${year}" >&2; return 1; }
+  [[ -n "$snapshot" ]] || { echo "No snapshots for ${year} yet. Run: photo-triage.sh snapshot ${year}" >&2; return 1; }
   [[ ! -L "$snapshot" && -d "$snapshot" ]] || { echo "Checkpoint is unavailable: $snapshot" >&2; return 1; }
   # The storage root may itself point to another disk. Resolve it here while
   # still refusing symlink checkpoints and symlinks within restored file paths.
   realpath -e -- "$snapshot"
 }
 
-# Keep the original diff interface and latest-checkpoint default for scripts.
+# Compare against the latest checkpoint by default.
 diff_against_snapshot() {
   local year=$1 photo_path=$2 snapshot_name="${3:-}" snapshot
   snapshot=$(select_snapshot "$year" "$snapshot_name") || return
