@@ -30,10 +30,10 @@ def xmp(tags=(), rating=None):
 class FakeClient:
     def __init__(self, config, tool, year, readonly=False):
         self.worker = coordinator.Worker(config['working_root'], tool, year, readonly)
-        self.worker.shell = self.shell
+        self.worker.action = self.action
         self.events = Path(tool) / 'events'
 
-    def shell(self, function, *args):
+    def action(self, function, *args):
         if function == 'stack_activity':
             return 'inactive'
         with self.events.open('a') as stream:
@@ -128,10 +128,10 @@ class SourceSyncTests(unittest.TestCase):
         new = self.put(self.phone1, 'Camera/20260105_100000.jpg', 'new')
         events = self.tool / 'events'
         events.write_text('')
-        original_shell = FakeClient.shell
+        original_shell = FakeClient.action
         def active(client, function, *args):
             return 'active' if function == 'stack_activity' else original_shell(client, function, *args)
-        with patch.object(FakeClient, 'shell', active):
+        with patch.object(FakeClient, 'action', active):
             with patch.object(sync, 'describe', wraps=sync.describe) as describe:
                 self.app().add('2026')
                 self.assertNotIn(before, [Path(c.args[0]) for c in describe.call_args_list])
@@ -153,7 +153,7 @@ class SourceSyncTests(unittest.TestCase):
         self.run_sync()
         self.put(self.phone1, 'Camera/20260102_100000.jpg', 'one')
         self.put(self.phone1, 'Camera/20260103_100000.jpg', 'two')
-        original_shell = FakeClient.shell
+        original_shell = FakeClient.action
         original_add = sync.LocalStore.add_blob
         count = [0]
         def active(client, function, *args):
@@ -163,7 +163,7 @@ class SourceSyncTests(unittest.TestCase):
             if count[0] == 2:
                 raise sync.SyncError('interrupted')
             return original_add(store, path, entry)
-        with patch.object(FakeClient, 'shell', active):
+        with patch.object(FakeClient, 'action', active):
             with patch.object(sync.LocalStore, 'add_blob', interrupted):
                 with self.assertRaisesRegex(sync.SyncError, 'interrupted'):
                     self.app().add('2026')
@@ -179,10 +179,10 @@ class SourceSyncTests(unittest.TestCase):
         self.put(self.phone1, 'Camera/20260101_100000.jpg', 'baseline')
         self.run_sync()
         self.put(self.working / '2026', 'unexpected.jpg', 'external')
-        original_shell = FakeClient.shell
+        original_shell = FakeClient.action
         def active(client, function, *args):
             return 'active' if function == 'stack_activity' else original_shell(client, function, *args)
-        with patch.object(FakeClient, 'shell', active):
+        with patch.object(FakeClient, 'action', active):
             with self.assertRaisesRegex(sync.SyncError, 'Unindexed working media'):
                 self.app().add('2026')
 
@@ -193,10 +193,10 @@ class SourceSyncTests(unittest.TestCase):
         state_before = (self.state / 'state.json').read_bytes()
         cache_before = (self.state / 'source-cache.json').read_bytes()
         working_before = sync.inventory(self.working / '2026')
-        original_shell = FakeClient.shell
+        original_shell = FakeClient.action
         def active(client, function, *args):
             return 'active' if function == 'stack_activity' else original_shell(client, function, *args)
-        with patch.object(FakeClient, 'shell', active):
+        with patch.object(FakeClient, 'action', active):
             self.app().add('2026', dry_run=True)
         self.assertEqual((self.state / 'state.json').read_bytes(), state_before)
         self.assertEqual((self.state / 'source-cache.json').read_bytes(), cache_before)
@@ -207,14 +207,14 @@ class SourceSyncTests(unittest.TestCase):
         self.put(self.phone1, 'Camera/20260101_100000.jpg', 'baseline')
         self.run_sync()
         self.put(self.phone1, 'Camera/20260102_100000.jpg', 'addition')
-        original_shell = FakeClient.shell
+        original_shell = FakeClient.action
         def active(client, function, *args):
             if function == 'stack_activity':
                 return 'active'
             if function == 'cmd_rescan':
                 raise sync.SyncError('rescan failed')
             return original_shell(client, function, *args)
-        with patch.object(FakeClient, 'shell', active):
+        with patch.object(FakeClient, 'action', active):
             with self.assertRaisesRegex(sync.SyncError, 'rescan failed'):
                 self.app().add('2026')
             destination = self.working / '2026/20260102_100000.jpg'
@@ -602,7 +602,9 @@ class SourceSyncTests(unittest.TestCase):
     def test_changed_source_is_new_candidate_but_original_stays(self):
         source = self.put(self.phone1, '20260101_100000.jpg', 'one')
         self.run_sync()
-        source.write_text('two')
+        # Some filesystems have coarse or frozen timestamps; changing the size
+        # guarantees this test exercises an invalidated fingerprint cache.
+        source.write_text('two-new')
         self.run_sync()
         self.assertEqual(len(sync.inventory(self.working / '2026')), 2)
 
@@ -738,6 +740,7 @@ class SourceSyncTests(unittest.TestCase):
             store.cache_file(source, entry)
 
     def test_real_worker_protocol_transfers_bytes_and_holds_year_lock(self):
+        shutil.copytree(PROJECT / 'lib', self.tool / 'lib', ignore=shutil.ignore_patterns('*.sh', '__pycache__', '*.pyc'))
         import fcntl
         with coordinator.Client(self.config, self.tool, '2026') as client:
             self.assertEqual(client.call('inventory'), {})
@@ -763,11 +766,12 @@ class SourceSyncTests(unittest.TestCase):
             client.call('end', transaction=transaction)
 
     def test_worker_rejects_mutation_in_readonly_mode(self):
+        shutil.copytree(PROJECT / 'lib', self.tool / 'lib', ignore=shutil.ignore_patterns('*.sh', '__pycache__', '*.pyc'))
         with coordinator.Client(self.config, self.tool, '2026', readonly=True) as client:
             self.assertEqual(client.call('inventory'), {})
             with self.assertRaises(sync.SyncError):
                 client.call('begin', transaction='b' * 32)
-        self.assertEqual(list(self.tool.iterdir()), [])
+        self.assertEqual([path.name for path in self.tool.iterdir()], ['lib'])
 
     def test_configuration_rejects_root_overlap_and_source_symlinks(self):
         profile = self.root / 'profile.json'
@@ -783,14 +787,10 @@ class SourceSyncTests(unittest.TestCase):
         with self.assertRaises(sync.SyncError):
             coordinator.load_config(profile, self.tool)
 
-    def test_cli_rejects_dry_run_on_mutating_nonpreview_command(self):
-        profile = self.root / 'profile.json'
-        profile.write_text(json.dumps(self.config))
-        result = subprocess.run([sys.executable, '-B', str(PROJECT / 'lib/sync_coordinator.py'),
-                                 '--config', str(profile), '--tool', str(self.tool), 'assign-year', '2026', '--dry-run'],
-                                capture_output=True, text=True)
+    def test_cli_rejects_removed_direct_mutating_command(self):
+        result = subprocess.run([sys.executable, '-B', str(PROJECT / 'photo-triage'),
+                                 'assign-year', '2026', '--dry-run'], capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn('--dry-run is supported only', result.stderr)
         self.assertFalse(self.state.exists())
 
     def test_unresolved_report_is_read_only_and_filters_recognized_dates(self):
@@ -812,14 +812,17 @@ class SourceSyncTests(unittest.TestCase):
         sync.atomic_json(self.state / 'state.json', {
             'version': 1, 'known': {'c' * 64: {'year': '2024'}}, 'years': {}, 'sources': {},
             'assignments': {'user2:assigned.jpg': {'year': '2025', 'sha256': 'd' * 64}}})
+        import contextlib
+        stdout, stderr = io.StringIO(), io.StringIO()
+        before = (self.state / 'state.json').read_bytes(), (self.state / 'source-cache.json').read_bytes()
         with (self.state / '.lock').open('w') as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            result = subprocess.run([sys.executable, '-B', str(PROJECT / 'lib/sync_coordinator.py'),
-                                     '--config', str(profile), '--tool', str(self.tool), 'unresolved'],
-                                    capture_output=True, text=True, check=True)
-        self.assertEqual([json.loads(line) for line in result.stdout.splitlines()],
+            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                self.app().unresolved()
+        self.assertEqual([json.loads(line) for line in stdout.getvalue().splitlines()],
                          [{'source': 'user1', 'path': 'Pictures/undated.jpg'}])
-        self.assertIn('1 unresolved source paths', result.stderr)
+        self.assertEqual(before, ((self.state / 'state.json').read_bytes(),
+                                  (self.state / 'source-cache.json').read_bytes()))
 
 
 class MetadataTests(unittest.TestCase):

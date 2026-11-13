@@ -7,7 +7,6 @@ file bytes; filenames are never interpolated into shell programs.
 """
 from __future__ import annotations
 
-import argparse
 import contextlib
 import copy
 import fcntl
@@ -116,22 +115,8 @@ class Worker:
         self.refresh_file = self.year_state / ".sync-refresh.json"
         self.managed_file = self.year_state / ".sync-managed.json"
 
-    def shell(self, function, *args):
-        functions = {"stack_activity", "sync_prepare_year", "cmd_start", "cmd_stop", "cmd_status", "cmd_review",
-                     "cmd_restore", "cmd_snapshot", "cmd_snapshots", "cmd_rescan", "cmd_sync_favorites", "cmd_down",
-                     "cmd_logs", "sync_commit_year"}
-        if function not in functions:
-            raise SyncError("Unsupported worker action")
-        env = dict(os.environ, PHOTO_TRIAGE_SYNC_WORKER="1")
-        command = ['bash', '-c', 'source "$1/photo-triage.sh"; shift; "$@"', 'photo-triage-worker',
-                   str(self.tool), function, self.year, *args]
-        result = subprocess.run(command, env=env, stdin=subprocess.DEVNULL,
-                                stdout=subprocess.PIPE, stderr=sys.stderr, text=True, cwd=self.tool)
-        if result.returncode:
-            if result.stdout:
-                say(result.stdout.rstrip())
-            raise SyncError(f"Worker action {function} failed ({result.returncode})")
-        return result.stdout
+    def action(self, function, *args):
+        raise SyncError(f"Unsupported worker action: {function}")
 
     def dispatch(self, request):
         method = request["method"]
@@ -157,14 +142,14 @@ class Worker:
                 catalog[year.name] = {p: b for p, b in bundles(inventory(year)).items() if b["media"]}
             return catalog
         if method == "status":
-            activity = self.shell("stack_activity").strip()
+            activity = self.action("stack_activity").strip()
             return {"activity": activity, "managed": read_json(self.managed_file, {}),
                     "workflow": read_json(self.year_state / ".workflow.json", {})}
         if method == "prepare":
             marker = read_json(self.managed_file, {})
             if marker.get("applying"):
                 raise SyncError("Interrupted synchronization must resume before preparing Immich")
-            output = self.shell("sync_prepare_year", str(self.root))
+            output = self.action("sync_prepare_year", str(self.root))
             atomic_json(self.managed_file, dict(marker, published=False))
             return output
         if method == "begin":
@@ -207,7 +192,7 @@ class Worker:
             marker = read_json(self.managed_file, {})
             if marker.get("applying"):
                 raise SyncError("Cannot finish an incomplete transfer")
-            output = self.shell("sync_commit_year", "--cleanup" if request.get("cleanup") else "--keep")
+            output = self.action("sync_commit_year", "--cleanup" if request.get("cleanup") else "--keep")
             atomic_json(self.managed_file, dict(marker, published=True))
             return output
         if method == "command":
@@ -220,14 +205,14 @@ class Worker:
             args = request.get("args", [])
             if command == "start":
                 args = ["--root", str(self.root)]
-            return self.shell(allowed[command], *args)
+            return self.action(allowed[command], *args)
         raise SyncError(f"Unknown worker method: {method}")
 
 
-def worker_main(args):
+def worker_main(args, worker_factory=Worker):
     if not YEAR.fullmatch(args.year):
         raise SyncError("Invalid year")
-    worker = Worker(Path(args.root).resolve(), Path(args.tool).resolve(), args.year, args.readonly)
+    worker = worker_factory(Path(args.root).resolve(), Path(args.tool).resolve(), args.year, args.readonly)
     with contextlib.ExitStack() as stack:
         if not args.readonly:
             worker.year_state.mkdir(parents=True, exist_ok=True)
@@ -280,21 +265,21 @@ def worker_main(args):
 
 class Client:
     def __init__(self, config, tool, year, readonly=False):
-        remote = config.get("remote")
+        remote = config.get('remote')
         if remote:
-            command = ["pct", "exec", str(remote["container"]), "--", "runuser", "-u",
-                       remote.get("user", "photo-triage"), "--", "python3", "-B",
-                       remote["tool_root"] + "/lib/sync_coordinator.py", "--worker", "--root",
-                       remote["working_root"], "--tool", remote["tool_root"], "--year", year]
+            command = ['pct', 'exec', str(remote['container']), '--', 'runuser', '-u',
+                       remote.get('user', 'photo-triage'), '--', 'python3', '-B',
+                       remote['tool_root'] + '/lib/python_worker_service.py', '--root',
+                       remote['working_root'], '--tool', remote['tool_root'], '--year', year, '--location', 'remote']
             if readonly:
-                command.append("--readonly")
-            command = ["ssh", *remote.get("ssh_options", []), "-o", "BatchMode=yes", "-o", "ConnectTimeout=10",
-                       "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3", remote["host"], shlex.join(command)]
+                command.append('--readonly')
+            command = ['ssh', *remote.get('ssh_options', []), '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10',
+                       '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3', remote['host'], shlex.join(command)]
         else:
-            command = [sys.executable, "-B", str(Path(__file__).resolve()), "--worker", "--root", config["working_root"],
-                       "--tool", str(tool), "--year", year]
+            command = [sys.executable, '-B', str(Path(tool) / 'lib/python_worker_service.py'),
+                       '--root', config['working_root'], '--tool', str(tool), '--year', year, '--location', 'local']
             if readonly:
-                command.append("--readonly")
+                command.append('--readonly')
         self.process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
 
     def __enter__(self):
@@ -345,7 +330,7 @@ class Client:
 
 
 class Coordinator:
-    def __init__(self, config, tool, client_factory=Client):
+    def __init__(self, config, tool, client_factory=Client, *, binding=None):
         self.config, self.tool = config, Path(tool)
         self.directory = Path(config["state_root"])
         self.archive = Path(config["archive_root"])
@@ -355,8 +340,9 @@ class Coordinator:
         self.state = read_json(self.state_file, {"version": 1, "known": {}, "years": {}, "assignments": {}, "sources": {}})
         if self.state.get("version") != 1:
             raise SyncError("Unsupported source-sync state version")
-        binding = {"archive_root": config["archive_root"], "remote": config.get("remote"),
-                   "working_root": config.get("working_root")}
+        if binding is None:
+            binding = {"archive_root": config["archive_root"], "remote": config.get("remote"),
+                       "working_root": config.get("working_root")}
         if self.state.get("binding", binding) != binding:
             raise SyncError("Sync destinations changed; use a separate state_root for a different archive/worker")
         self.state["binding"] = binding
@@ -579,6 +565,9 @@ class Coordinator:
             raise
         for identity, entity in entities.items():
             entity["w"] = desired[identity]
+            # A full reconciliation makes the worker's physical path match the
+            # chosen logical path, so the live-Trash marker is no longer needed.
+            entity.pop('active_trash', None)
             if kind == "publish":
                 entity["a"] = desired[identity]
                 entity.pop("missing_a", None)
@@ -779,223 +768,3 @@ class Coordinator:
         choices[identity] = {"versions": conflict["versions"], "prefer": prefer}
         atomic_json(path, choices)
         say("Choice saved for these exact versions. Retry the interrupted command.")
-
-
-def guide(coordinator):
-    if not sys.stdin.isatty():
-        raise SyncError("The managed guide needs a terminal; use explicit commands")
-
-    year_cache = None
-
-    def choose_year():
-        nonlocal year_cache
-        if year_cache is None:
-            items, _, _ = coordinator.scan()
-            year_cache = sorted({p.name for p in coordinator.archive.glob("[0-9][0-9][0-9][0-9]") if p.is_dir()} |
-                                set(coordinator.state["years"]) | {i["year"] for i in items if i["year"]})
-        years = year_cache
-        while True:
-            print("\n" + "\n".join(f"{i + 1}) {year}" for i, year in enumerate(years)) + "\n0) Back")
-            choice = input("Year: ").strip()
-            if choice == "0":
-                return None
-            if choice.isdigit() and 1 <= int(choice) <= len(years):
-                return years[int(choice) - 1]
-            print("Choose a listed year.")
-
-    def worker_command(year, command, args=None):
-        with coordinator.client_factory(coordinator.config, coordinator.tool, year) as worker:
-            print(worker.call("command", command=command, args=args or []))
-
-    while True:
-        print("\n1) Review photos\n2) Publish and recover\n3) Manage the installation\n0) Exit")
-        workflow = input("Workflow: ").strip()
-        if workflow == "0":
-            return
-        if workflow not in ("1", "2", "3"):
-            continue
-        while True:
-            if workflow == "1":
-                print("\n1) Start/Resume\n2) Open browser\n3) Pause\n4) Add phone photos\n0) Back")
-            elif workflow == "2":
-                print("\n1) Finish and publish\n2) Review changes\n3) Restore files\n4) Advanced\n0) Back")
-            else:
-                print("\n1) Inspect year\n2) Pause year\n3) Recreate remote worker\n4) Advanced\n0) Back")
-            action = input("Action: ").strip()
-            if action == "0":
-                break
-            if action not in ("1", "2", "3", "4"):
-                continue
-            try:
-                if workflow == "3" and action == "3":
-                    from recreate_worker import recreate
-                    available = sorted(y for y, state in coordinator.state["years"].items()
-                                       if state.get("finished"))
-                    print("Published years: " + ", ".join(available))
-                    years = input("Years to restore (space separated; Enter cancels): ").split()
-                    if not years:
-                        continue
-                    if any(year not in available for year in years):
-                        raise SyncError("Choose published years from the list")
-                    remote = coordinator.config.get("remote")
-                    if not remote:
-                        raise SyncError("Worker recreation requires a Proxmox remote profile")
-                    if input(f"Create container {remote['container']} and restore {', '.join(years)}? [y/N] ").lower() not in ("y", "yes"):
-                        continue
-                    print(recreate(coordinator, years))
-                    continue
-                year = choose_year()
-                if year is None:
-                    continue
-                if workflow == "1":
-                    if action == "1": coordinator.start(year, True)
-                    elif action == "2": coordinator.open_browser(year)
-                    elif action == "3": worker_command(year, "stop")
-                    elif action == "4": coordinator.add(year)
-                elif workflow == "2":
-                    if action == "1":
-                        if input(f"Finish and publish {year}? [y/N] ").lower() in ("y", "yes"):
-                            coordinator.synchronize(year, "publish")
-                    elif action == "2": worker_command(year, "review")
-                    elif action == "3":
-                        paths = shlex.split(input("Relative paths to restore (shell quoted; Enter cancels): "))
-                        if paths and input(f"Restore {len(paths)} file(s) from the first checkpoint? [y/N] ").lower() in ("y", "yes"):
-                            worker_command(year, "restore", ["--yes", "--", *paths])
-                    else:
-                        print("1) Import preview  2) Publication preview  3) Resolve conflicts  0) Back")
-                        advanced = input("Action: ").strip()
-                        if advanced in ("1", "2"):
-                            coordinator.synchronize(year, "import" if advanced == "1" else "publish", dry_run=True)
-                        elif advanced == "3":
-                            for conflict in read_json(coordinator.directory / (year + ".conflicts.json"), []):
-                                print(json.dumps(conflict, indent=2))
-                                if "versions" in conflict:
-                                    preferred = input("Keep archive or working version (Enter skips): ").strip()
-                                    if preferred in ("archive", "working"):
-                                        coordinator.resolve(year, conflict["id"], preferred)
-                elif action == "1": worker_command(year, "status")
-                elif action == "2": worker_command(year, "stop")
-                else:
-                    print("1) Take checkpoint  2) List checkpoints  3) Rescan  4) Sync favorites  0) Back")
-                    advanced = input("Action: ").strip()
-                    command = {"1": "snapshot", "2": "snapshots", "3": "rescan", "4": "sync-favorites"}.get(advanced)
-                    if command:
-                        worker_command(year, command)
-            except (SyncError, OSError, ValueError) as exc:
-                say(str(exc))
-
-
-def main():
-    if "--worker" in sys.argv[1:]:
-        parser = argparse.ArgumentParser()
-        parser.add_argument("--worker", action="store_true")
-        parser.add_argument("--root", required=True)
-        parser.add_argument("--tool", required=True)
-        parser.add_argument("--year", required=True)
-        parser.add_argument("--readonly", action="store_true")
-        return worker_main(parser.parse_args())
-    parser = argparse.ArgumentParser(description="Managed phone imports and Proxmox review")
-    parser.add_argument("--config", required=True)
-    parser.add_argument("--tool", required=True)
-    parser.add_argument("command", nargs="?", default="guide", choices=["guide", "start", "add", "import", "publish", "finish", "unresolved",
-                        "open", "stop", "down", "status", "review", "restore", "snapshot", "snapshots", "rescan",
-                        "sync-favorites", "assign-year", "resolve", "stop-all"])
-    parser.add_argument("year", nargs="?")
-    parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--verify-source-hashes", action="store_true",
-                        help="reread all phone files instead of reusing cached hashes")
-    parser.add_argument("--yes", action="store_true")
-    parser.add_argument("--cleanup", action="store_true")
-    parser.add_argument("--open", action="store_true")
-    parser.add_argument("--root")
-    parser.add_argument("--source")
-    parser.add_argument("--path")
-    parser.add_argument("--asset")
-    parser.add_argument("--prefer", choices=["archive", "working"])
-    parser.add_argument("--session", action="store_true")
-    parser.add_argument("--snapshot")
-    parser.add_argument("--overwrite", action="store_true")
-    parser.add_argument("paths", nargs="*")
-    args = parser.parse_args()
-    if args.dry_run and args.command not in ("add", "import", "publish", "finish"):
-        raise SyncError("--dry-run is supported only for add, import, publish and finish")
-    if args.cleanup and args.command not in ("publish", "finish"):
-        raise SyncError("--cleanup is supported only after successful publication")
-    if args.verify_source_hashes and args.command not in ("start", "add", "import"):
-        raise SyncError("--verify-source-hashes is supported only for start, add and import")
-    config = load_config(args.config, args.tool)
-    if args.root and str(Path(args.root).resolve()) != config["archive_root"]:
-        raise SyncError("--root differs from the managed archive_root; edit the profile deliberately")
-    if args.command not in ("guide", "stop-all", "unresolved") and not YEAR.fullmatch(args.year or ""):
-        raise SyncError("A four-digit year is required")
-    with contextlib.ExitStack() as stack:
-        if not args.dry_run and args.command != "unresolved":
-            directory = Path(config["state_root"])
-            directory.mkdir(parents=True, exist_ok=True)
-            lock = stack.enter_context(open(directory / ".lock", "a"))
-            try:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
-                raise SyncError("Another managed operation is running") from None
-        coordinator = Coordinator(config, args.tool)
-        coordinator.verify_source_hashes = args.verify_source_hashes
-        if args.command in ('assign-year', 'resolve'):
-            coordinator.assert_no_pending_add(args.year)
-        if args.command == "guide":
-            guide(coordinator)
-        elif args.command == "unresolved":
-            coordinator.unresolved()
-        elif args.command == "start":
-            coordinator.start(args.year, args.open)
-        elif args.command == "add":
-            coordinator.add(args.year, args.dry_run)
-        elif args.command in ("import", "publish", "finish"):
-            if args.command == "finish" and not args.yes and not args.dry_run:
-                if not sys.stdin.isatty():
-                    raise SyncError("Noninteractive Finish requires --yes")
-                if input(f"Finish and publish {args.year}? [y/N] ").lower() not in ("y", "yes"):
-                    return 0
-            coordinator.synchronize(args.year, "import" if args.command == "import" else "publish", args.dry_run, args.cleanup)
-        elif args.command == "assign-year":
-            source = next((s for s in config["sources"] if s["id"] == args.source), None)
-            if not source or not args.path:
-                raise SyncError("Usage: assign-year YEAR --source ID --path RELATIVE_PATH")
-            entry = describe(safe_path(Path(source["path"]), args.path))
-            coordinator.state["assignments"][args.source + ":" + args.path] = {"year": args.year, "sha256": entry["sha256"]}
-            atomic_json(coordinator.state_file, coordinator.state)
-        elif args.command == "resolve":
-            if not args.asset or not args.prefer:
-                raise SyncError("Usage: resolve YEAR --asset CONFLICT_ID --prefer archive|working")
-            coordinator.resolve(args.year, args.asset, args.prefer)
-        elif args.command == "open":
-            coordinator.open_browser(args.year)
-        elif args.command == "stop-all":
-            years = set(coordinator.state["years"]) | {p.name for p in coordinator.archive.glob("[0-9][0-9][0-9][0-9]")}
-            for year in sorted(years):
-                with Client(config, args.tool, year) as worker:
-                    print(worker.call("command", command="stop"))
-        else:
-            extra = []
-            if args.session:
-                extra.append("--session")
-            if args.snapshot:
-                extra += ["--snapshot", args.snapshot]
-            if args.overwrite:
-                extra.append("--overwrite")
-            if args.yes:
-                extra.append("--yes")
-            if args.paths:
-                extra += ["--", *args.paths]
-            with Client(config, args.tool, args.year) as worker:
-                print(worker.call("command", command=args.command, args=extra))
-            if coordinator.pending_file(args.year).exists():
-                say("Synchronization/publication is pending; retry import or finish.")
-    return 0
-
-
-if __name__ == "__main__":
-    try:
-        sys.exit(main())
-    except (SyncError, OSError, ValueError, KeyError, StopIteration) as exc:
-        say(f"Source synchronization failed: {exc}")
-        sys.exit(1)

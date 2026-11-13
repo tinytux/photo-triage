@@ -661,7 +661,8 @@ def refresh_known_locations(state):
                     aliases.add(bundle["files"]["original"]["sha256"])
             entity["hashes"] = sorted(aliases)
             for digest in aliases:
-                candidate = {"year": year, "path": current["path"], "rejected": rejected(current)}
+                candidate = {"year": year, "path": current["path"],
+                             "rejected": bool(entity.get("active_trash") or rejected(current))}
                 if digest not in locations or (locations[digest]["rejected"] and not candidate["rejected"]):
                     locations[digest] = candidate
     for digest, location in locations.items():

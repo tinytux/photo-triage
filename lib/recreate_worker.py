@@ -5,6 +5,7 @@ from pathlib import Path
 import shlex
 import subprocess
 import sys
+import time
 import uuid
 
 from source_sync import SyncError, file_paths, inventory, same_entry
@@ -18,7 +19,8 @@ class Proxmox:
     def __init__(self, remote):
         self.remote = remote
         self.ssh = ['ssh', *remote.get('ssh_options', []), '-o', 'BatchMode=yes',
-                    '-o', 'ConnectTimeout=10', remote['host']]
+                    '-o', 'ConnectTimeout=10', '-o', 'ServerAliveInterval=15',
+                    '-o', 'ServerAliveCountMax=3', remote['host']]
 
     def command(self, args, *, data=None):
         result = subprocess.run(self.ssh + [shlex.join([str(x) for x in args])],
@@ -31,8 +33,8 @@ class Proxmox:
         return self.command(['pct', 'exec', str(self.remote['container']), '--', *args], data=data)
 
     def transfer(self, source, members, destination, *, code=False):
-        excluded = '__pycache__' if code else '.photo-triage-copy-*'
-        producer = subprocess.Popen(['tar', '-C', str(source), '--format=pax', f'--exclude={excluded}', '-cf', '-', *members],
+        excludes = ['--exclude=__pycache__', '--exclude=*.pyc', '--exclude=*.sh'] if code else ['--exclude=.photo-triage-copy-*']
+        producer = subprocess.Popen(['tar', '-C', str(source), '--format=pax', *excludes, '-cf', '-', *members],
                                     stdout=subprocess.PIPE)
         try:
             result = subprocess.run(self.ssh + [shlex.join(['pct', 'exec', str(self.remote['container']), '--',
@@ -73,7 +75,13 @@ class Proxmox:
             raise SyncError('Cannot resolve the Proxmox template path')
         self.command(['test', '-f', template_path])
         self.command(['test', '-d', '/sys/class/net/vmbr0'])
-        self.command(['bash', '-c', 'test "$(nproc)" -ge 4 && awk \'/MemTotal/ {exit !($2 >= 12582912)}\' /proc/meminfo'])
+        resource_check = ('import os,sys; '
+                          'm=dict(line.split(":",1) for line in open("/proc/meminfo") if ":" in line); '
+                          'available=int(m.get("MemAvailable", "0").split()[0]); '
+                          'ok=(os.cpu_count() or 0)>=4 and available>=12582912; '
+                          'print("Worker needs 4 CPUs and 12 GiB of available RAM", file=sys.stderr) if not ok else None; '
+                          'sys.exit(0 if ok else 1)')
+        self.command(['python3', '-c', resource_check])
 
     def create(self):
         self.command(['pct', 'create', self.remote['container'], TEMPLATE, '--hostname', 'photo-triage',
@@ -86,31 +94,45 @@ class Proxmox:
         user = self.remote['user']
         root = self.remote['tool_root']
         working = self.remote['working_root']
-        # Debian's Docker packages provide the Compose v2 plugin.
-        script = '''set -eu
-export DEBIAN_FRONTEND=noninteractive
-for attempt in $(seq 1 60); do
-  if getent hosts deb.debian.org >/dev/null && getent hosts download.docker.com >/dev/null; then break; fi
-  if [ "$attempt" = 60 ]; then echo 'Network or DNS is unavailable in the new container.' >&2; exit 1; fi
-  sleep 2
-done
-apt-get update
-apt-get install -y ca-certificates curl gnupg
-install -m 0755 -d /etc/apt/keyrings
-curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc
-chmod a+r /etc/apt/keyrings/docker.asc
-. /etc/os-release
-printf 'deb [arch=%s signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian %s stable\\n' "$(dpkg --print-architecture)" "$VERSION_CODENAME" > /etc/apt/sources.list.d/docker.list
-apt-get update
-apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin jq rsync python3 curl
-'''
-        self.container('bash', '-c', script)
-        self.container('useradd', '-m', '-s', '/bin/bash', user)
+        for attempt in range(60):
+            try:
+                self.container('getent', 'hosts', 'deb.debian.org')
+                self.container('getent', 'hosts', 'download.docker.com')
+                break
+            except SyncError:
+                if attempt == 59:
+                    raise SyncError('Network or DNS is unavailable in the new container') from None
+                time.sleep(2)
+        self.container('env', 'DEBIAN_FRONTEND=noninteractive', 'apt-get', 'update')
+        self.container('env', 'DEBIAN_FRONTEND=noninteractive', 'apt-get', 'install', '-y',
+                       'ca-certificates', 'curl', 'gnupg', 'python3')
+        self.container('install', '-m', '0755', '-d', '/etc/apt/keyrings')
+        self.container('curl', '-fsSL', 'https://download.docker.com/linux/debian/gpg',
+                       '-o', '/etc/apt/keyrings/docker.asc')
+        self.container('chmod', 'a+r', '/etc/apt/keyrings/docker.asc')
+        architecture = self.container('dpkg', '--print-architecture').decode().strip()
+        os_release = self.container('cat', '/etc/os-release').decode()
+        codename = next((line.partition('=')[2].strip('"') for line in os_release.splitlines()
+                         if line.startswith('VERSION_CODENAME=')), '')
+        if not architecture or not codename or not all(c.isalnum() or c in '-_' for c in architecture + codename):
+            raise SyncError('Cannot determine the Debian architecture and release')
+        repository = (f'deb [arch={architecture} signed-by=/etc/apt/keyrings/docker.asc] '
+                      f'https://download.docker.com/linux/debian {codename} stable\n')
+        self.container('python3', '-c',
+                       'import pathlib,sys; pathlib.Path(sys.argv[1]).write_text(sys.stdin.read())',
+                       '/etc/apt/sources.list.d/docker.list', data=repository.encode())
+        self.container('env', 'DEBIAN_FRONTEND=noninteractive', 'apt-get', 'update')
+        self.container('env', 'DEBIAN_FRONTEND=noninteractive', 'apt-get', 'install', '-y',
+                       'docker-ce', 'docker-ce-cli', 'containerd.io', 'docker-buildx-plugin',
+                       'docker-compose-plugin', 'rsync', 'python3', 'curl')
+        self.container('useradd', '-m', '-s', '/bin/sh', user)
         self.container('usermod', '-aG', 'docker', user)
         self.container('mkdir', '-p', root, working)
-        self.transfer(tool, ['photo-triage.sh', 'docker-compose.yml', 'lib'], root, code=True)
-        config = f'PHOTO_TRIAGE_BIND_ADDRESS=0.0.0.0\nPHOTO_TRIAGE_WEB_HOST={shlex.quote(web_host)}\n'
-        self.container('bash', '-c', 'umask 077; cat > "$1/.photo-triage.conf"', 'setup', root, data=config.encode())
+        self.transfer(tool, ['photo-triage', 'docker-compose.yml', 'lib'], root, code=True)
+        settings = f'bind_address = "0.0.0.0"\nweb_host = {json.dumps(web_host)}\n'
+        write = ('import os,pathlib,sys; p=pathlib.Path(sys.argv[1]); '
+                 'p.write_text(sys.stdin.read()); os.chmod(p,0o600)')
+        self.container('python3', '-c', write, root + '/.photo-triage.toml', data=settings.encode())
         self.container('chown', '-R', f'{user}:{user}', root, working)
         self.container('docker', 'compose', 'version')
 
@@ -119,18 +141,17 @@ apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin do
         stage = f'{root}/.photo-triage-recovery-{uuid.uuid4().hex}'
         self.container('mkdir', '-m', '700', stage)
         self.transfer(archive, [year], stage)
-        # The same inventory implementation rejects symlinks and verifies all bytes.
         check = ('import json,sys; sys.path.insert(0,sys.argv[1]); '
                  'from source_sync import inventory; print(json.dumps(inventory(sys.argv[2])))')
         actual = json.loads(self.container('python3', '-B', '-c', check,
                                            self.remote['tool_root'] + '/lib', f'{stage}/{year}'))
-        if not equal_copy(expected, actual):
+        if not equal_copy(expected, actual) or not equal_copy(expected, inventory(Path(archive) / year)):
             raise SyncError(f'Verification failed for {year}; the staged files were not published')
-        if not equal_copy(expected, inventory(Path(archive) / year)):
-            raise SyncError(f'Archive {year} changed during recovery; staged files were not published')
         self.container('chown', '-R', f"{self.remote['user']}:{self.remote['user']}", f'{stage}/{year}')
-        script = 'set -eu; test ! -e "$2"; mv -T -n -- "$1" "$2"; test ! -e "$1"'
-        self.container('bash', '-c', script, 'restore', f'{stage}/{year}', f'{root}/{year}')
+        publish = ('import pathlib,sys; sys.path.insert(0,sys.argv[1]); '
+                   'from handoff import _rename_new; _rename_new(pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3]))')
+        self.container('python3', '-B', '-c', publish, self.remote['tool_root'] + '/lib',
+                       f'{stage}/{year}', f'{root}/{year}')
         marker = ('import sys; sys.path.insert(0,sys.argv[1]); '
                   'from source_sync import atomic_json; atomic_json(sys.argv[2], {"published": True})')
         self.container('runuser', '-u', self.remote['user'], '--', 'python3', '-B', '-c', marker,
@@ -161,8 +182,10 @@ def recreate(coordinator, years, proxmox_factory=Proxmox):
         raise SyncError('Worker account and storage paths must be separate, non-root destinations')
     if not years or len(set(years)) != len(years):
         raise SyncError('Select at least one distinct published year')
-    pending = sorted(coordinator.directory.glob('????.pending.json')) + sorted(
-        coordinator.directory.glob('????.add.pending.json'))
+    pending = (sorted(coordinator.directory.glob('????.pending.json')) +
+               sorted(coordinator.directory.glob('????.add.pending.json')) +
+               sorted(coordinator.directory.glob('????.active.pending.json')) +
+               sorted(coordinator.directory.glob('????.handoff.pending.json')))
     if pending:
         raise SyncError(f'{pending[0].name[:4]} has a pending transaction; complete it before recreating')
     expected = {}

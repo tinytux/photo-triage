@@ -147,7 +147,8 @@ class RecreateTests(unittest.TestCase):
         with patch.object(worker, 'container', side_effect=[b'', json.dumps(expected).encode(), b'', b'', b'', b'']) as call, patch.object(worker, 'transfer'):
             worker.restore(self.archive, '2026', expected)
         commands = [item.args for item in call.call_args_list]
-        self.assertIn('mv -T -n', commands[3][2])
+        self.assertEqual(commands[3][:3], ('python3', '-B', '-c'))
+        self.assertIn('_rename_new', commands[3][3])
         self.assertEqual(commands[4][:3], ('runuser', '-u', 'photo-triage'))
         self.assertTrue(commands[4][-1].endswith('/2026/.sync-managed.json'))
 
@@ -159,43 +160,6 @@ class RecreateTests(unittest.TestCase):
         self.assertEqual(create[create.index('--cores') + 1], '4')
         self.assertEqual(create[create.index('--memory') + 1], '12288')
         self.assertEqual(create[create.index('--rootfs') + 1], 'vmdata:1024')
-
-
-class ManagedGuideTests(unittest.TestCase):
-    def test_workflows_dispatch_and_recover_after_failure(self):
-        from unittest.mock import MagicMock
-        import sync_coordinator
-        app = MagicMock()
-        app.scan.return_value = ([], [], [])
-        with tempfile.TemporaryDirectory() as tmp:
-            app.archive = Path(tmp)
-            (app.archive / '2026').mkdir()
-            app.state = {'years': {'2026': {'finished': True}}}
-            app.directory = Path(tmp)
-            app.start.side_effect = SyncError('start failed')
-            worker = MagicMock()
-            worker.call.return_value = 'ok'
-            app.client_factory.return_value.__enter__.return_value = worker
-            # Review/start (fails), publish/review, manage/status, exit.
-            answers = iter(['1', '1', '1', '0', '2', '2', '1', '0', '3', '1', '1', '0', '0'])
-            with patch.object(sys.stdin, 'isatty', return_value=True), patch('builtins.input', side_effect=lambda _: next(answers)), patch.object(sync_coordinator, 'say') as say, patch('builtins.print'):
-                sync_coordinator.guide(app)
-            app.start.assert_called_once_with('2026', True)
-            self.assertIn('start failed', str(say.call_args))
-            commands = [call.kwargs['command'] for call in worker.call.call_args_list]
-            self.assertEqual(commands, ['review', 'status'])
-
-    def test_recreate_is_available_without_scanning_sources(self):
-        from unittest.mock import MagicMock
-        import sync_coordinator
-        app = MagicMock()
-        app.state = {'years': {'2026': {'finished': True}}}
-        app.config = {'remote': {'container': 102}}
-        answers = iter(['3', '3', '2026', 'y', '0', '0'])
-        with patch.object(sys.stdin, 'isatty', return_value=True), patch('builtins.input', side_effect=lambda _: next(answers)), patch('recreate_worker.recreate', return_value='done') as run, patch('builtins.print'):
-            sync_coordinator.guide(app)
-        run.assert_called_once_with(app, ['2026'])
-        app.scan.assert_not_called()
 
 
 if __name__ == '__main__':
