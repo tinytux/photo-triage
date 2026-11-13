@@ -4,6 +4,15 @@ Review your local photo archive one year at a time using a disposable
 [Immich](https://github.com/immich-app/immich) instance. Keep your existing folders
 and filenames, rate and tag photos, and recover selected files from local checkpoints.
 
+## What you can do
+
+- **Review photos:** Import a year, review and organize photos, add phone photos,
+  and pause or resume your work.
+- **Publish and recover:** Finish a review, preserve deleted items, publish changes,
+  compare checkpoints, restore files, and resolve synchronization conflicts.
+- **Manage the installation:** Inspect and stop year stacks, access advanced tools,
+  and recreate a managed remote worker from the archive and sync state.
+
 **Immich has write access to the selected year's original files. Deleting assets
 can delete originals; metadata edits can write `.xmp` sidecars. Keep an independent,
 offline backup before using this tool.** Checkpoints are useful for recovery, but
@@ -62,7 +71,7 @@ in addition to the dependencies above. The default local workflow follows below.
 
 Run `./photo-triage.sh` for the guide. On the first launch, choose the archive root
 containing folders such as `2023/` and `2024/`. The root is remembered for later
-launches. Choose a year, then:
+launches. Choose **Review photos**, select a year, then:
 
 1. **Start/Resume** saves a checkpoint, starts Immich, configures the library,
    waits for metadata import, restores hearts from `Favorite` tags, and opens your
@@ -78,9 +87,11 @@ launches. Choose a year, then:
 3. **Pause** stops the year while keeping its data. Start/Resume continues your work
    on another day. Starting a healthy, configured year that is already running
    simply reuses it without another checkpoint or scan.
-4. **Review changes** shows everything that changed since you began that year.
-   Choose **This session** to compare with the latest checkpoint instead.
-5. **Finish year** saves hearts as `Favorite` XMP tags, waits for sidecar writes,
+4. Return to the main menu and choose **Publish and recover → Review changes**
+   to see everything that changed since you began that year. Choose **This
+   session** to compare with the latest checkpoint instead.
+5. Under **Publish and recover**, choose **Finish year**. This saves hearts as
+   `Favorite` XMP tags, waits for sidecar writes,
    collects the year's Trash, pauses Immich, and previews the files to preserve.
    After confirmation, it saves a checkpoint and moves those files into `.deleted/`,
    reviews the changes, and marks the year finished. Keep its temporary Immich
@@ -93,7 +104,7 @@ containers, and port (`http://localhost:<year>`).
 
 The year list shows **New**, **Running**, **Paused**, **Finished**, or **Unavailable**.
 Unavailable means the archive or stack state could not be accessed; check the
-archive mount, permissions, or Docker. The advanced menu provides manual
+archive mount, permissions, or Docker. Under **Manage the installation**, the advanced menu provides manual
 checkpoints, checkpoint listing, rescanning, favorites synchronization, and server logs. Press Ctrl-C to stop
 following logs, then relaunch the guide when needed.
 
@@ -105,15 +116,16 @@ create a private `.photo-triage.conf` in the repository directory, with mode `60
 PHOTO_TRIAGE_BIND_ADDRESS=0.0.0.0
 PHOTO_TRIAGE_WEB_HOST=192.0.2.10
 PHOTO_TRIAGE_ADMIN_EMAIL=admin@local
-PHOTO_TRIAGE_ADMIN_PASSWORD='replace-with-a-strong-password'
+PHOTO_TRIAGE_ADMIN_PASSWORD=admin
 ```
 
 This is trusted shell configuration, automatically loaded by the launcher and
 ignored by Git. Set it before creating the first year; for an existing account,
-its actual password must match the configured password. The launcher refuses LAN
-startup with the default `admin` password and never prints a configured password.
+its actual password must match the configured password. If you change it in the
+Immich interface, update this file to match so the launcher can access the API.
 Internal API calls continue to use localhost. All people using this account share
-review decisions and administrative access. Restrict access to your trusted LAN.
+review decisions and administrative access. Restrict access to your trusted LAN;
+the default password is publicly known.
 See [the Proxmox deployment notes](docs/pve-setup.md) for this installation.
 
 Containers never restart automatically after reboot,

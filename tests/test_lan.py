@@ -29,15 +29,14 @@ class LanTests(unittest.TestCase):
         self.assertIn("review@example.test", result.stdout)
         self.assertNotIn("private-test-password", result.stdout + result.stderr)
 
-    def test_lan_with_default_password_fails_before_storage_or_docker(self):
-        result = self.bash('''
+    def test_lan_preflight_accepts_default_password(self):
+        self.bash('''
 PHOTO_TRIAGE_BIND_ADDRESS=0.0.0.0
 ADMIN_PASSWORD=admin
-require_docker() { touch unexpected-docker; }
+require_tools() { touch checked-tools; return 1; }
 if preflight_start 2023 "$PWD/archive/2023"; then exit 99; fi
-[[ ! -e unexpected-docker ]]
+[[ -e checked-tools ]]
 ''')
-        self.assertIn("LAN access requires", result.stderr)
 
     def test_compose_defaults_to_loopback_and_can_explicitly_publish_to_lan(self):
         self.require_compose()

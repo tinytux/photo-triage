@@ -9,9 +9,9 @@ The 2023 selection and its source hashes are recorded in
 
 ## Deployment configuration
 
-The workstation now uses the Photo Triage name. The remote checkout still needs
-the renamed launcher and configuration deployed before managed synchronization
-can resume; its existing account and storage paths retain their original names.
+The previous LXC 102 was removed after publication of the 2026 review. The
+workstation profile retains its original account and storage paths. To create a
+replacement, follow the [worker recovery procedure](phone-sync.md#replacing-the-worker).
 
 | Item | Configuration |
 | --- | --- |
@@ -19,7 +19,7 @@ can resume; its existing account and storage paths retain their original names.
 | Host hardware | Intel i5-7400T, 4 cores, approximately 23 GiB RAM |
 | New LXC | **102**, hostname `photo-tirage`, unprivileged Debian 13 |
 | Template | `local:vztmpl/debian-13-standard_13.1-2_amd64.tar.zst` |
-| Resources | 2 CPU cores, 8 GiB RAM, 1 GiB swap |
+| Replacement resources | 4 CPU cores, 12 GiB RAM, 1 GiB swap |
 | Root disk | `vmdata:vm-102-disk-0`, **1,000 GiB**, thin-provisioned ext4 |
 | Additional mounts | None: OS, Docker, media and checkpoints share the root disk |
 | LXC features | `nesting=1,keyctl=1` |
@@ -34,17 +34,15 @@ can resume; its existing account and storage paths retain their original names.
 | Immich | Pinned to `v3.3.5` |
 | Docker Engine / Compose | `29.9.2` / `v5.6.1`, official Docker Debian repository |
 | Year URLs | <http://192.0.2.10:2023> and <http://192.0.2.10:2026> |
-| Shared login | `admin@local`; password stored only in the private settings file |
+| Shared login | `admin@local` / `admin` for a new database unless configured otherwise |
 
 The IPv4 address is a DHCP lease. Reserve it on the router using the MAC above
 before relying on it permanently. If it changes, update `PHOTO_TRIAGE_WEB_HOST`
 in the private settings and this document. The listener uses `0.0.0.0` and the
 year number as its port; internal automation still connects to localhost.
 
-The LXC starts at boot. Photo-triage's Docker stacks deliberately use
-`restart: "no"`; start both years manually after an LXC/host/Docker restart.
-Admin and shared-user onboarding have been completed for both instances while
-retaining their server defaults, so login opens the photo timeline.
+Photo Triage Docker stacks use `restart: "no"`; start a year manually after an
+LXC, host, or Docker restart.
 
 **Browser session limitation:** cookies are shared across ports on the same IP.
 Logging into 2026 in the same browser profile replaces the 2023 login cookie.
@@ -105,40 +103,17 @@ configuration and ignored by Git. Updating that file alone does not change an
 existing Immich account: change the password in **both** year instances and
 update the file to match. All reviewers share decisions and administrative access.
 
-Run these inside `/opt/photo-tirage` as `photo-tirage`:
+Run managed operations from the workstation, using the commands in the
+[phone sync guide](phone-sync.md#normal-operation). The worker refuses direct
+Start and Finish commands for managed years. Read-only worker inspection is
+available from Proxmox:
 
 ```sh
-./photo-triage.sh start 2023 --root /srv/photos
-./photo-triage.sh start 2026 --root /srv/photos
-./photo-triage.sh status 2023
-./photo-triage.sh status 2026
-./photo-triage.sh stop 2023
-./photo-triage.sh stop 2026
-./photo-triage.sh review 2023
-./photo-triage.sh review 2026
-./photo-triage.sh sync-favorites 2023
-./photo-triage.sh sync-favorites 2026
-./photo-triage.sh snapshots 2023
-./photo-triage.sh snapshots 2026
-./photo-triage.sh finish 2023 --yes
-./photo-triage.sh finish 2026 --yes
-./photo-triage.sh logs 2023 immich-server
-./photo-triage.sh logs 2026 immich-server
+pct exec 102 -- runuser -l photo-tirage -c '/opt/photo-tirage/photo-triage.sh status 2026'
 ```
 
-`finish --yes` confirms preservation of trashed originals in `.deleted/`, pauses
-the year, and retains its database. Coordinate with reviewers first. Start again
-to reopen it. Do not empty Trash or permanently delete assets before Finish.
-
-For a one-command invocation from Proxmox:
-
-```sh
-pct exec 102 -- runuser -l photo-tirage -c '/opt/photo-tirage/photo-triage.sh status 2023'
-```
-
-Use a login invocation (`runuser -l`), so commands do not inherit inaccessible
-`/root` as their working directory. `pct enter` also avoids needing to enable SSH
-password login in the new container.
+Use a login invocation (`runuser -l`) so commands do not inherit inaccessible
+`/root` as their working directory.
 
 ## Managed two-phone rollout
 
@@ -150,12 +125,10 @@ publishes to `/srv/media/sync`, and stores durable state under
 that profile. ExifTool 13.25 is installed unprivileged under the checkout's ignored
 `.local-tools/exiftool/` directory; no system package was installed.
 
-The existing 2026 trial was stopped and replaced with independent working copies
-under `/srv/photos/2026`. Its old media, database/stack, checkpoints and code are
-retained under `/srv/photo-triage-rollback-2026-20261105-c711e305` on LXC 102.
-The 2023 trial was not changed. The new 2026 library contains **5,453 photos and
-248 videos** from the existing archive and both phones. The shared archive is
-published only when Finish is run from the workstation.
+The 2026 working copy was published to the shared archive and its rejected
+files were preserved under `2026/.deleted/`. The worker was stopped after
+publication and subsequently removed. Recreate it from the archive and
+preserved sync state before starting another review.
 
 The workstation profile uses `UTC` for timestamp year boundaries.
 See [Managed phone imports](phone-sync.md) for commands, conflict handling and

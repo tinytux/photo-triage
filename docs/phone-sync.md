@@ -42,6 +42,32 @@ the coordinator through `ssh` → `pct exec` → `runuser`, as the `photo-tirage
 Omitting the profile preserves the original local workflow. For a working copy
 on the same machine, omit `remote` and set a separate `working_root` instead.
 
+## Replacing the worker
+
+Before destroying an existing worker, finish each managed year and confirm its
+publication succeeded. Keep the published archive, `.photo-triage-sync.json`,
+`.photo-triage.conf`, and the entire `state_root` on the workstation. They hold
+both the photos and the rejection history. Database-only Immich settings and
+worker checkpoints need a separate backup if they must be retained.
+
+In the guide, select **Manage the installation → Recreate remote worker** and
+choose the published years to restore. The container ID must be free; this action
+never destroys an existing container. It creates the worker using the profile's
+existing host, container ID, service account, and paths, then verifies the
+complete restored years including `.deleted/` and XMP sidecars. It leaves year
+stacks stopped. A failed setup leaves the new container for inspection; remove it
+separately before retrying. Immich excludes `.deleted/` from its library. The
+existing sync state prevents rejected phone originals from being imported again.
+
+Do not start a managed sync with an empty replacement year. The coordinator
+refuses to interpret a previously populated working year with no known active or
+recently rejected photos as deletions. Run `./photo-triage.sh import 2026 --dry-run`
+after restoring the files, resolve any reported differences, and then start from
+the workstation.
+A fresh Immich database uses `admin@local` / `admin` unless configured otherwise;
+if its password changes in the GUI, update the worker's private configuration to
+match.
+
 ## Normal operation
 
 ```sh
@@ -169,7 +195,7 @@ The guide offers a version choice, or use the conflict ID printed by the command
 A choice applies only to the exact versions shown. If either changes again, the
 conflict is reconsidered. Path collisions, malformed XMP and ambiguous companion
 metadata require correcting the named files before retrying. Initial adoption
-also reports disagreements with an existing trial instead of overwriting them.
+also reports disagreements between existing collections instead of overwriting them.
 
 ## Recovery and storage
 

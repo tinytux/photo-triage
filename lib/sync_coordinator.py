@@ -25,7 +25,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from source_sync import (Conflict, LocalStore, SyncError, YEAR, MEDIA, atomic_json, bundles,
                          describe, file_paths, flatten, import_candidates, inventory,
-                         merge, read_json, remember_content, safe_path, same_entry,
+                         merge, read_json, rejected, remember_content, safe_path, same_entry,
                          scan_sources, signature, refresh_known_locations, filename_year, list_files, fsync_dir)
 from sync_metadata import refresh_plan, xmp_values
 
@@ -525,6 +525,15 @@ class Coordinator:
             raise SyncError("Pause the year before importing; Start reuses an already running session")
         if status["activity"] == "unavailable":
             raise SyncError("Cannot inspect the working stack")
+        # A replaced or unmounted worker must not turn an entire saved year into
+        # rejections. Check before prepare creates the missing year directory.
+        active_paths = {e["w"]["path"] for e in saved.values()
+                        if e.get("w") and e["w"]["media"] and not rejected(e["w"])}
+        if active_paths:
+            paths = set(worker.call("paths").get(year, []))
+            expected = active_paths | {".deleted/" + path for path in active_paths}
+            if not paths.intersection(expected):
+                raise SyncError(f"Working year {year} is missing or empty of known photos; restore it from the published archive before syncing")
         if not dry_run:
             output = worker.call("prepare")
             if output:
@@ -775,43 +784,104 @@ class Coordinator:
 def guide(coordinator):
     if not sys.stdin.isatty():
         raise SyncError("The managed guide needs a terminal; use explicit commands")
-    items, _, _ = coordinator.scan()
-    years = sorted({p.name for p in coordinator.archive.glob("[0-9][0-9][0-9][0-9]") if p.is_dir()} |
-                   set(coordinator.state["years"]) | {i["year"] for i in items if i["year"]})
-    while True:
-        print("\n" + "\n".join(f"{i + 1}) {year}" for i, year in enumerate(years)) + "\n0) Exit")
-        choice = input("Year: ").strip()
-        if choice == "0":
-            return
-        if not choice.isdigit() or not 1 <= int(choice) <= len(years):
-            continue
-        year = years[int(choice) - 1]
+
+    year_cache = None
+
+    def choose_year():
+        nonlocal year_cache
+        if year_cache is None:
+            items, _, _ = coordinator.scan()
+            year_cache = sorted({p.name for p in coordinator.archive.glob("[0-9][0-9][0-9][0-9]") if p.is_dir()} |
+                                set(coordinator.state["years"]) | {i["year"] for i in items if i["year"]})
+        years = year_cache
         while True:
-            print(f"\n{year}: 1) Start/Resume  2) Open browser  3) Pause  4) Review changes\n"
-                  "5) Finish and publish  6) Import preview  7) Publication preview  8) Resolve conflicts  0) Back")
+            print("\n" + "\n".join(f"{i + 1}) {year}" for i, year in enumerate(years)) + "\n0) Back")
+            choice = input("Year: ").strip()
+            if choice == "0":
+                return None
+            if choice.isdigit() and 1 <= int(choice) <= len(years):
+                return years[int(choice) - 1]
+            print("Choose a listed year.")
+
+    def worker_command(year, command, args=None):
+        with coordinator.client_factory(coordinator.config, coordinator.tool, year) as worker:
+            print(worker.call("command", command=command, args=args or []))
+
+    while True:
+        print("\n1) Review photos\n2) Publish and recover\n3) Manage the installation\n0) Exit")
+        workflow = input("Workflow: ").strip()
+        if workflow == "0":
+            return
+        if workflow not in ("1", "2", "3"):
+            continue
+        while True:
+            if workflow == "1":
+                print("\n1) Start/Resume\n2) Open browser\n3) Pause\n4) Add phone photos\n0) Back")
+            elif workflow == "2":
+                print("\n1) Finish and publish\n2) Review changes\n3) Restore files\n4) Advanced\n0) Back")
+            else:
+                print("\n1) Inspect year\n2) Pause year\n3) Recreate remote worker\n4) Advanced\n0) Back")
             action = input("Action: ").strip()
+            if action == "0":
+                break
+            if action not in ("1", "2", "3", "4"):
+                continue
             try:
-                if action == "0":
-                    break
-                if action == "1":
-                    coordinator.start(year, True)
-                elif action == "2":
-                    coordinator.open_browser(year)
-                elif action in ("3", "4"):
-                    with coordinator.client_factory(coordinator.config, coordinator.tool, year) as worker:
-                        print(worker.call("command", command="stop" if action == "3" else "review"))
-                elif action == "5":
-                    coordinator.synchronize(year, "publish")
-                elif action in ("6", "7"):
-                    coordinator.synchronize(year, "import" if action == "6" else "publish", dry_run=True)
-                elif action == "8":
-                    for conflict in read_json(coordinator.directory / (year + ".conflicts.json"), []):
-                        print(json.dumps(conflict, indent=2))
-                        if "versions" in conflict:
-                            preferred = input("Keep archive or working version (Enter skips): ").strip()
-                            if preferred in ("archive", "working"):
-                                coordinator.resolve(year, conflict["id"], preferred)
-            except SyncError as exc:
+                if workflow == "3" and action == "3":
+                    from recreate_worker import recreate
+                    available = sorted(y for y, state in coordinator.state["years"].items()
+                                       if state.get("finished"))
+                    print("Published years: " + ", ".join(available))
+                    years = input("Years to restore (space separated; Enter cancels): ").split()
+                    if not years:
+                        continue
+                    if any(year not in available for year in years):
+                        raise SyncError("Choose published years from the list")
+                    remote = coordinator.config.get("remote")
+                    if not remote:
+                        raise SyncError("Worker recreation requires a Proxmox remote profile")
+                    if input(f"Create container {remote['container']} and restore {', '.join(years)}? [y/N] ").lower() not in ("y", "yes"):
+                        continue
+                    print(recreate(coordinator, years))
+                    continue
+                year = choose_year()
+                if year is None:
+                    continue
+                if workflow == "1":
+                    if action == "1": coordinator.start(year, True)
+                    elif action == "2": coordinator.open_browser(year)
+                    elif action == "3": worker_command(year, "stop")
+                    elif action == "4": coordinator.add(year)
+                elif workflow == "2":
+                    if action == "1":
+                        if input(f"Finish and publish {year}? [y/N] ").lower() in ("y", "yes"):
+                            coordinator.synchronize(year, "publish")
+                    elif action == "2": worker_command(year, "review")
+                    elif action == "3":
+                        paths = shlex.split(input("Relative paths to restore (shell quoted; Enter cancels): "))
+                        if paths and input(f"Restore {len(paths)} file(s) from the first checkpoint? [y/N] ").lower() in ("y", "yes"):
+                            worker_command(year, "restore", ["--yes", "--", *paths])
+                    else:
+                        print("1) Import preview  2) Publication preview  3) Resolve conflicts  0) Back")
+                        advanced = input("Action: ").strip()
+                        if advanced in ("1", "2"):
+                            coordinator.synchronize(year, "import" if advanced == "1" else "publish", dry_run=True)
+                        elif advanced == "3":
+                            for conflict in read_json(coordinator.directory / (year + ".conflicts.json"), []):
+                                print(json.dumps(conflict, indent=2))
+                                if "versions" in conflict:
+                                    preferred = input("Keep archive or working version (Enter skips): ").strip()
+                                    if preferred in ("archive", "working"):
+                                        coordinator.resolve(year, conflict["id"], preferred)
+                elif action == "1": worker_command(year, "status")
+                elif action == "2": worker_command(year, "stop")
+                else:
+                    print("1) Take checkpoint  2) List checkpoints  3) Rescan  4) Sync favorites  0) Back")
+                    advanced = input("Action: ").strip()
+                    command = {"1": "snapshot", "2": "snapshots", "3": "rescan", "4": "sync-favorites"}.get(advanced)
+                    if command:
+                        worker_command(year, command)
+            except (SyncError, OSError, ValueError) as exc:
                 say(str(exc))
 
 
@@ -869,7 +939,7 @@ def main():
                 raise SyncError("Another managed operation is running") from None
         coordinator = Coordinator(config, args.tool)
         coordinator.verify_source_hashes = args.verify_source_hashes
-        if args.command in ('guide', 'assign-year', 'resolve'):
+        if args.command in ('assign-year', 'resolve'):
             coordinator.assert_no_pending_add(args.year)
         if args.command == "guide":
             guide(coordinator)

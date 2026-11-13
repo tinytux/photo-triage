@@ -5,6 +5,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -287,6 +288,52 @@ class SourceSyncTests(unittest.TestCase):
         self.run_sync()
         self.assertEqual(sync.inventory(self.working / '2026'), {})
         self.assertTrue(next(iter(sync.read_json(self.state / 'state.json')['known'].values()))['rejected'])
+
+    def test_missing_or_empty_working_year_does_not_reject_published_photos(self):
+        self.put(self.phone1, '20260101_100000.jpg', 'kept')
+        self.run_sync()
+        self.run_sync('publish')
+        archive_before = sync.inventory(self.archive / '2026')
+        (self.working / '2026/20260101_100000.jpg').unlink()
+        for dry_run in (True, False):
+            for missing in (False, True):
+                with self.subTest(dry_run=dry_run, missing=missing):
+                    year_dir = self.working / '2026'
+                    if missing:
+                        year_dir.rmdir()
+                    with self.assertRaisesRegex(sync.SyncError, 'missing or empty'):
+                        self.run_sync('publish', dry_run=dry_run)
+                    self.assertEqual(sync.inventory(self.archive / '2026'), archive_before)
+                    self.assertFalse((self.state / '2026.pending.json').exists())
+                    year_dir.mkdir(exist_ok=True)
+
+        # Unrelated files must not make a missing collection look restored.
+        self.put(self.working, '2026/.deleted/unrelated.jpg', 'unrelated')
+        with self.assertRaisesRegex(sync.SyncError, 'missing or empty'):
+            self.run_sync('publish')
+        (self.working / '2026/.deleted/unrelated.jpg').unlink()
+
+        # A restored working copy can be reconciled without changing the archive.
+        self.put(self.working, '2026/20260101_100000.jpg', 'kept')
+        self.run_sync('publish')
+        self.assertEqual(sync.inventory(self.archive / '2026'), archive_before)
+
+    def test_restored_working_copy_reconciles_without_reviving_rejected_photos(self):
+        self.put(self.phone1, '20260101_100000.jpg', 'kept')
+        self.put(self.phone1, '20260102_100000.jpg', 'rejected')
+        self.run_sync()
+        self.run_sync('publish')
+        removed = self.working / '2026/.deleted/20260102_100000.jpg'
+        removed.parent.mkdir()
+        (self.working / '2026/20260102_100000.jpg').rename(removed)
+        self.run_sync('publish')
+        archive_before = sync.inventory(self.archive / '2026')
+        shutil.rmtree(self.working / '2026')
+        shutil.copytree(self.archive / '2026', self.working / '2026')
+        self.run_sync()
+        self.assertEqual(sync.inventory(self.working / '2026'), archive_before)
+        self.assertEqual(sync.inventory(self.archive / '2026'), archive_before)
+        self.assertFalse((self.working / '2026/20260102_100000.jpg').exists())
 
     def test_phone_removal_or_unavailable_source_never_deletes_archive(self):
         source = self.put(self.phone1, '20260101_100000.jpg')

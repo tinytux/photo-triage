@@ -91,13 +91,30 @@ cmd_review() { printf 'REVIEW %s\\n' "$*"; }
 cmd_guide
 '''
         result = subprocess.run(
-            ["bash", "-c", script], cwd=self.root, input="oops\n1\n4\n1\n0\n0\n",
+            ["bash", "-c", script], cwd=self.root, input="oops\n2\n1\n2\n1\n0\n0\n0\n",
             capture_output=True, text=True, timeout=10,
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("Enter a number", result.stdout)
         self.assertIn("REVIEW 2023", result.stdout)
         self.assertGreaterEqual(result.stdout.count("Choose a year:"), 2)
+
+    def test_guide_dispatches_each_workflow_and_continues_after_failure(self):
+        script = self.prefix + '''
+is_interactive() { return 0; }
+remember_root "$PWD/archive"
+guide_action() { printf 'ACTION %s %s\\n' "$1" "$2"; [[ "$2" != 1 ]]; }
+cmd_guide
+'''
+        result = subprocess.run(
+            ["bash", "-c", script], cwd=self.root,
+            input="1\n1\n1\n0\n0\n2\n1\n1\n0\n0\n3\n1\n3\n0\n0\n0\n",
+            capture_output=True, text=True, timeout=10,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for action in ('ACTION 2023 1', 'ACTION 2023 6', 'ACTION 2023 7'):
+            self.assertIn(action, result.stdout)
+        self.assertIn('Action failed', result.stderr)
 
     def test_discovery_and_all_year_states(self):
         result = self.bash('''
@@ -488,7 +505,7 @@ if with_year_lock 2023 touch "$PWD/should-not-exist"; then exit 90; fi
         os.close(slave)
         output = bytearray()
         try:
-            os.write(master, f"{self.root / 'archive'}\n0\n".encode())
+            os.write(master, f"1\n{self.root / 'archive'}\n0\n0\n".encode())
             deadline = time.monotonic() + 10
             while time.monotonic() < deadline:
                 ready, _, _ = select.select([master], [], [], 0.1)
@@ -529,7 +546,7 @@ mv archive offline
 cmd_guide
 '''
         result = subprocess.run(
-            ["bash", "-c", script], cwd=self.root, input="0\n",
+            ["bash", "-c", script], cwd=self.root, input="1\n0\n0\n",
             capture_output=True, text=True, timeout=10,
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

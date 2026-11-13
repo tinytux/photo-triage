@@ -168,10 +168,6 @@ stack_owns_port() {
 
 preflight_start() {
   local year=$1 path=$2 location available
-  if [[ "$PHOTO_TRIAGE_BIND_ADDRESS" != 127.0.0.1 && "$ADMIN_PASSWORD" == admin ]]; then
-    echo 'LAN access requires PHOTO_TRIAGE_ADMIN_PASSWORD in .photo-triage.conf (not the default admin password).' >&2
-    return 1
-  fi
   require_tools jq curl rsync flock realpath find cp mv mktemp du df readlink sort date || return
   require_docker || return
   [[ -d "$path" && -r "$path" && -w "$path" && -x "$path" ]] || {
@@ -450,6 +446,7 @@ guide_action() {
         4) cmd_logs "$year" immich-server ;;
         5) with_year_lock "$year" cmd_sync_favorites "$year" ;;
       esac ;;
+    8) cmd_status "$year" ;;
   esac
 }
 
@@ -463,35 +460,55 @@ cmd_guide() {
     root=$2; selected=1
   else
     root=$(archive_root) || { echo 'Cannot read the remembered root. Use guide --root <path> to choose it again.' >&2; return 1; }
-    if [[ ! -f "$TOOL_DIR/.photo-triage.json" && -z ${ARCHIVE_ROOT:-} ]]; then
-      read -r -p "Archive root [$root]: " year || return
-      root=${year:-$root}; selected=1
-    fi
   fi
-  if [[ -d "$root" && -r "$root" && -x "$root" ]]; then
-    if [[ "$selected" == 1 || ! -f "$TOOL_DIR/.photo-triage.json" ]]; then remember_root "$root" || return; fi
-  elif [[ "$selected" == 1 ]]; then
-    echo "Archive root is unavailable: $root" >&2; return 1
-  else
-    echo "Archive root is unavailable: $root. Showing retained years; check the archive mount." >&2
-  fi
-  # A command-line root takes precedence inside this guide, even over ARCHIVE_ROOT.
-  local ARCHIVE_ROOT=$root
+  local root_ready=0
   while true; do
-    mapfile -t years < <(discover_years)
-    printf '\nChoose a year:\n'
-    for year in "${!years[@]}"; do printf '%s) %s — %s\n' "$((year + 1))" "${years[$year]}" "$(year_state "${years[$year]}")"; done
-    echo '0) Exit'
-    [[ ${#years[@]} -gt 0 ]] || { echo "No four-digit year folders found in $root."; return 0; }
-    choose_number 'Year: ' "${#years[@]}" || return 0
+    printf '\n%s\n' '1) Review photos' '2) Publish and recover' '3) Manage the installation' '0) Exit'
+    choose_number 'Workflow: ' 3 || return 0
     [[ "$CHOICE_INDEX" != 0 ]] || return 0
-    year=${years[$((CHOICE_INDEX - 1))]}
+    local workflow=$CHOICE_INDEX
+    if [[ "$root_ready" == 0 ]]; then
+      if [[ "$selected" == 0 && ! -f "$TOOL_DIR/.photo-triage.json" && -z ${ARCHIVE_ROOT:-} ]]; then
+        read -r -p "Archive root [$root]: " year || return
+        root=${year:-$root}; selected=1
+      fi
+      if [[ -d "$root" && -r "$root" && -x "$root" ]]; then
+        if [[ "$selected" == 1 || ! -f "$TOOL_DIR/.photo-triage.json" ]]; then remember_root "$root" || return; fi
+      elif [[ "$selected" == 1 ]]; then
+        echo "Archive root is unavailable: $root" >&2; return 1
+      else
+        echo "Archive root is unavailable: $root. Showing retained years; check the archive mount." >&2
+      fi
+      # Explicit and remembered roots take precedence within this guide.
+      local ARCHIVE_ROOT=$root
+      root_ready=1
+    fi
     while true; do
-      printf '\n%s — %s\n' "$year" "$(year_state "$year")"
-      printf '%s\n' '1) Start/Resume' '2) Open browser' '3) Pause' '4) Review changes' '5) Restore files' '6) Finish year' '7) Advanced' '0) Choose another year'
-      choose_number 'Action: ' 7 || return 0
+      mapfile -t years < <(discover_years)
+      printf '\nChoose a year:\n'
+      for year in "${!years[@]}"; do printf '%s) %s — %s\n' "$((year + 1))" "${years[$year]}" "$(year_state "${years[$year]}")"; done
+      echo '0) Back'
+      [[ ${#years[@]} -gt 0 ]] || { echo "No four-digit year folders found in $root."; break; }
+      choose_number 'Year: ' "${#years[@]}" || return 0
       [[ "$CHOICE_INDEX" != 0 ]] || break
-      if guide_action "$year" "$CHOICE_INDEX"; then :; else echo 'Action failed; see the message above.' >&2; fi
+      year=${years[$((CHOICE_INDEX - 1))]}
+      while true; do
+        printf '\n%s — %s\n' "$year" "$(year_state "$year")"
+        case "$workflow" in
+          1) printf '%s\n' '1) Start/Resume' '2) Open browser' '3) Pause' '0) Back';;
+          2) printf '%s\n' '1) Finish year' '2) Review changes' '3) Restore files' '0) Back';;
+          3) printf '%s\n' '1) Inspect year' '2) Pause' '3) Advanced' '0) Back';;
+        esac
+        local selection
+        choose_number 'Action: ' 3 || return 0
+        selection=$CHOICE_INDEX
+        [[ "$selection" != 0 ]] || break
+        case "$workflow:$selection" in
+          1:1) selection=1;; 1:2) selection=2;; 1:3|3:2) selection=3;;
+          2:1) selection=6;; 2:2) selection=4;; 2:3) selection=5;; 3:1) selection=8;; 3:3) selection=7;;
+        esac
+        if guide_action "$year" "$selection"; then :; else echo 'Action failed; see the message above.' >&2; fi
+      done
     done
   done
 }

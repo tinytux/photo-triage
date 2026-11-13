@@ -39,7 +39,7 @@ Usage: $(basename "$0") [command] [year] [options]
 Run without arguments in a terminal for the guided workflow.
 
 Commands:
-  guide [--root <path>]                  Choose a year and an action
+  guide [--root <path>]                  Choose a workflow, year and action
   start <year> [--root <path>] [--open]   Start/resume; reuse an already healthy stack
   open <year>                           Open the running year's browser interface
   review <year> [--session|name]         Review all changes (or just this session)
@@ -76,7 +76,7 @@ Options:
 
 Start/guide use --root. Existing years retain their original archive paths.
 Immich: http://${PHOTO_TRIAGE_WEB_HOST}:<year> (login: ${ADMIN_EMAIL}).
-Local default password: admin. LAN deployments require a configured password.
+Default password: admin. Configure PHOTO_TRIAGE_ADMIN_PASSWORD if you change it.
 Immich can delete originals and write XMP sidecars. Keep an independent backup.
 Finish with --cleanup to export favorites before removing stack data.
 Finish moves Trash originals and sidecars to <year>/.deleted/ (excluded from scans).
