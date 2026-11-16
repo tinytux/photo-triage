@@ -201,7 +201,7 @@ def application_lock(directory: Path):
 
 def main(argv=None, *, tool_dir=None):
     parser = argparse.ArgumentParser(description='Review, publish, and recover photos')
-    parser.add_argument('command', nargs='?', default='guide', choices=('guide', 'start', 'stop', 'finish', 'status'))
+    parser.add_argument('command', nargs='?', default='guide', choices=('guide', 'start', 'stop', 'finish', 'status', 'albums'))
     parser.add_argument('year', nargs='?')
     parser.add_argument('--root')
     parser.add_argument('--location', choices=('local', 'remote'))
@@ -267,4 +267,6 @@ def main(argv=None, *, tool_dir=None):
             coordinator.finish_review(args.year, cleanup=args.cleanup)
         elif args.command == 'status':
             app.worker_command(args.year, 'status')
+        elif args.command == 'albums':
+            coordinator.sync_albums(args.year)
     return 0

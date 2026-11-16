@@ -10,6 +10,7 @@ from runtime import YearRuntime
 from settings import load_settings
 from source_sync import SyncError, atomic_json, read_json
 from sync_coordinator import Worker
+from source_albums import synchronize as synchronize_albums
 
 
 class PythonWorker(Worker):
@@ -31,6 +32,14 @@ class PythonWorker(Worker):
 
     def dispatch(self, request):
         method = request.get('method')
+        if method == 'source-albums':
+            if self.readonly:
+                raise SyncError('Read-only worker refuses album changes')
+            if self.runtime.stack.activity() != 'active':
+                raise SyncError('Start the year before synchronizing albums')
+            return synchronize_albums(self.runtime.api, self.year, request.get('paths'),
+                                      request.get('complete') is True,
+                                      self.year_state / '.source-albums.json')
         if method == 'handoff-status':
             return read_json(self.year_state / '.handoff' / f'{self.year}.handoff.pending.json')
         if method in ('handoff-stage', 'handoff-resume'):

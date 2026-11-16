@@ -21,6 +21,7 @@ from active_controller import ActiveController, LocalGuard
 from sync_coordinator import Client
 from runtime import YearRuntime
 from source_sync import bundles, inventory, read_json
+from source_albums import synchronize as synchronize_albums
 
 YEAR = '9876'
 
@@ -106,6 +107,15 @@ def main():
         reject = next(a['id'] for a in assets if a['originalPath'].endswith('/reject.png'))
         api.call('DELETE', 'assets', {'ids': [reject], 'force': False})
         assert api.call('GET', 'assets/' + reject)['isTrashed'] is True
+        registry = root / 'album-registry.json'
+        album_paths = {'keep.png': 'user1', 'reject.png': 'user2'}
+        synchronize_albums(api, YEAR, album_paths, True, registry)
+        ids = read_json(registry)['libraries'][library]['albums']
+        user1 = api.call('POST', 'search/metadata', {'albumIds': [ids['user1']], 'page': 1, 'size': 500})
+        user2 = api.call('POST', 'search/metadata', {'albumIds': [ids['user2']], 'page': 1, 'size': 500})
+        assert len(user1['assets']['items']) == 1 and not user2['assets']['items']
+        assert api.call('GET', 'assets/' + reject)['isTrashed'] is True
+        synchronize_albums(api, YEAR, album_paths, True, registry)
         image(published / 'new.png', (100, 100, 100))
 
         def sync(state):

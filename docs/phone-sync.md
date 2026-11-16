@@ -30,3 +30,19 @@ An interrupted sync leaves a journal. Retry Sync after reconnecting; the indepen
 Finish and publish years first. Keep the archive, profile and sync state available. After the old container has been removed separately, select **Manage the installation → Recreate remote worker** and select published years. The container ID must be free: Photo Triage never destroys an existing container. The action checks Proxmox resources, creates the worker, deploys the current application, and restores and verifies complete selected years, including `.deleted/` and sidecars. Restored stacks remain stopped. An interrupted setup leaves its container for inspection; remove it separately before retrying.
 
 A new Immich database uses `admin@local` / `admin` by default. If the password changes in Immich, update the worker's private `.photo-triage.toml` as well.
+
+## Phone albums
+
+When both `user1` and `user2` sources are configured, Photo Triage maintains
+**User1** and **User2** albums in each managed year's Immich instance. A
+photo present on both phones is assigned to the first recorded source. The
+albums are synchronized after starting a review and adding phone photos. To
+retry for an active year, run `./photo-triage albums 2026` on the workstation.
+Paused years synchronize when restarted.
+
+Album membership is managed: manual changes can be corrected on the next sync.
+Assets in Trash are never restored or removed from Trash by album sync. Photos
+without a known first source are reported, and membership removals are deferred
+when source or Immich inventory is incomplete. An existing same-named album is
+not automatically adopted. Album IDs are recorded per worker and Immich library;
+after database replacement, existing same-named albums require inspection.

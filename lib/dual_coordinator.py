@@ -10,6 +10,7 @@ from recreate_worker import equal_contents
 from review_locations import ReviewLocations
 from source_sync import LocalStore, SyncError, atomic_json, describe, file_paths, fsync_dir, inventory, read_json, safe_path
 from sync_coordinator import Client, Coordinator
+from source_albums import NAMES, source_paths
 
 
 class DualCoordinator(Coordinator):
@@ -121,6 +122,44 @@ class DualCoordinator(Coordinator):
             super().start(year, browser)
             self._clear_active_baseline(year)
             locations.set_phase(year, 'active')
+            self._try_albums(year)
+
+    def _albums_enabled(self):
+        return set(NAMES).issubset({source['id'] for source in self.profile['sources']})
+
+    def _sync_albums(self, year):
+        if not self._albums_enabled():
+            raise SyncError('User1 and User2 sources are not both configured')
+        if self._pending_files():
+            raise SyncError('Finish pending synchronization before updating albums')
+        paths, complete, unresolved = source_paths(self.state, year)
+        with self.client_factory(self.config, self.tool, year) as worker:
+            result = worker.call('source-albums', paths=paths, complete=complete)
+        print(result)
+        if unresolved:
+            print(f'{unresolved} photos have no recorded first phone source; album removals were deferred.')
+
+    def _try_albums(self, year):
+        if not self._albums_enabled():
+            return
+        try:
+            self._sync_albums(year)
+        except (OSError, SyncError) as exc:
+            print(f'Album synchronization needs a retry: {exc}')
+
+    def sync_albums(self, year):
+        with self.location_store.locked() as locations:
+            current = locations.status(year)
+            if not current or current['phase'] != 'active':
+                raise SyncError('Start the review before synchronizing albums')
+            self.choose_location(current['location'])
+            self._sync_albums(year)
+
+    def add(self, year, dry_run=False):
+        result = super().add(year, dry_run)
+        if not dry_run:
+            self._try_albums(year)
+        return result
 
     def pause_review(self, year):
         with self.location_store.locked() as locations:
