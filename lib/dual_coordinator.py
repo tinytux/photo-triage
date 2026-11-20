@@ -204,6 +204,20 @@ class DualCoordinator(Coordinator):
                 raise SyncError('Recover the pending publication before active synchronization')
             if self.add_pending_file(year).exists():
                 self.add(year)
+            # Source scanning normally happens after active edits are synced.
+            # Pre-scan hashes so an already-imported worker file can be adopted
+            # during this transaction when its exact content is waiting in a
+            # configured source folder.
+            source_items, _, _ = self.scan()
+            source_digests = {}
+            for item in source_items:
+                digest = item['entry']['sha256']
+                known = self.state['known'].get(digest, {})
+                known_year = known.get('year')
+                if known.get('rejected') or (known_year and known_year != year):
+                    continue
+                if item.get('year') == year or known_year == year:
+                    source_digests[digest] = True
             guard_id = uuid.uuid4().hex
             guard = (RemoteGuard(self.config['remote'], year, guard_id) if current['location'] == 'remote'
                      else LocalGuard(self.tool, year, guard_id))
@@ -212,7 +226,7 @@ class DualCoordinator(Coordinator):
             client = lambda: self.client_factory(self.config, self.tool, year)
             controller = ActiveController(year, self.archive / year, self.directory,
                                           self.state['years'][year]['entities'], client, guard,
-                                          sync_state=self.state)
+                                          sync_state=self.state, source_digests=source_digests)
             controller.run()
             self.state = read_json(self.state_file)
             self.cache = read_json(self.directory / 'source-cache.json', {})

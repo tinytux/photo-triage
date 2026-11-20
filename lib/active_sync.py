@@ -130,7 +130,8 @@ def state_after_active(state: dict, year: str, after_archive: Mapping[str, dict]
 
 
 def plan_active_sync(archive: Mapping[str, dict], worker: Mapping[str, dict],
-                     previous: Mapping[str, dict], trashed: Mapping[str, str]) -> ActivePlan:
+                     previous: Mapping[str, dict], trashed: Mapping[str, str],
+                     source_digests: Mapping[str, bool] | None = None) -> ActivePlan:
     """Compare two inventories and a stable Trash snapshot without writing files.
 
     ``previous`` maps original relative paths to the last published archive path
@@ -147,6 +148,7 @@ def plan_active_sync(archive: Mapping[str, dict], worker: Mapping[str, dict],
             raise SyncError(f'Trash original is missing on the worker: {path!r}')
 
     writes, uploads, removals, updated = [], [], set(), {}
+    source_digests = source_digests or {}
     claimed_archive, claimed_worker = set(), set()
     for path, baseline in sorted(previous.items()):
         if (not path or path.startswith('/') or path.startswith('.deleted/') or
@@ -182,13 +184,58 @@ def plan_active_sync(archive: Mapping[str, dict], worker: Mapping[str, dict],
                          'archive_paths': {target: remote_digest for target in target_paths},
                          'trash_action': action}
 
+    # Adopt new laptop additions and upload them to the worker.  Previously
+    # rejected files are never inferred as new additions from .deleted/.
+    for path in sorted(set(archive) - claimed_archive):
+        if path.startswith('.deleted/'):
+            continue
+        entry = archive[path]
+        if path in trashed:
+            raise SyncError(f'Untracked file is already in Immich Trash: {path!r}')
+        remote = worker.get(path)
+        if remote and _digest(remote) != _digest(entry):
+            raise SyncError(f'New file conflicts with the working copy: {path!r}')
+        if remote is None:
+            uploads.append(WorkerUpload(path, path, _digest(entry)))
+        claimed_worker.add(path)
+        updated[path] = {'worker_sha256': _digest(entry), 'archive_paths': {path: _digest(entry)},
+                         'trash_action': None}
+
+    # A source photo can already be present in Immich even though the regular
+    # post-sync add scan has not catalogued it yet. Adopt only exact content
+    # matches for the current year; unrelated worker files still fail closed.
+    for path in sorted(set(worker) - claimed_worker):
+        if path.startswith('.deleted/') or PurePosixPath(path).suffix.lower() not in MEDIA:
+            continue
+        digest = _digest(worker[path])
+        if not digest or source_digests.get(digest) is not True:
+            continue
+        action = trashed.get(path)
+        targets = ([path, '.deleted/' + path] if action == 'copy' else
+                   ['.deleted/' + path] if action == 'move' else [path])
+        for target in targets:
+            existing = archive.get(target)
+            if existing and _digest(existing) != digest:
+                raise SyncError(f'Published destination is already occupied: {target!r}')
+            if not existing:
+                writes.append(ArchiveWrite(target, path, digest))
+            claimed_archive.add(target)
+        claimed_worker.add(path)
+        updated[path] = {'worker_sha256': digest,
+                         'archive_paths': {target: digest for target in targets},
+                         'trash_action': action}
+
     # Immich can create a sidecar during the review even if the photo had none
-    # at the baseline. Only adopt it when it belongs to known media.
+    # at the baseline. By this point, new source-matched media and archive
+    # additions have also been claimed, so their sidecars can be associated.
+    known_media = set(previous) | {
+        p for p in claimed_worker if PurePosixPath(p).suffix.lower() in MEDIA
+    }
     for path in sorted(set(worker) - claimed_worker):
         if not path.lower().endswith('.xmp') or path.startswith('.deleted/'):
             continue
         associated = []
-        for original in previous:
+        for original in known_media:
             media = PurePosixPath(original)
             if media.suffix.lower() in MEDIA:
                 companions = {original + '.xmp', str(media.with_suffix('')) + '.xmp'}
@@ -212,23 +259,6 @@ def plan_active_sync(archive: Mapping[str, dict], worker: Mapping[str, dict],
         claimed_worker.add(path)
         updated[path] = {'worker_sha256': digest, 'archive_paths': {target: digest for target in targets},
                          'trash_action': action}
-
-    # Adopt new laptop additions and upload them to the worker.  Previously
-    # rejected files are never inferred as new additions from .deleted/.
-    for path in sorted(set(archive) - claimed_archive):
-        if path.startswith('.deleted/'):
-            continue
-        entry = archive[path]
-        if path in trashed:
-            raise SyncError(f'Untracked file is already in Immich Trash: {path!r}')
-        remote = worker.get(path)
-        if remote and _digest(remote) != _digest(entry):
-            raise SyncError(f'New file conflicts with the working copy: {path!r}')
-        if remote is None:
-            uploads.append(WorkerUpload(path, path, _digest(entry)))
-        claimed_worker.add(path)
-        updated[path] = {'worker_sha256': _digest(entry), 'archive_paths': {path: _digest(entry)},
-                         'trash_action': None}
 
     # Unexpected worker additions require reconciliation with the shared
     # catalog; never guess that they are safe to republish.

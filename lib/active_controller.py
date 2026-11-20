@@ -123,10 +123,12 @@ class LocalGuard:
 class ActiveController:
     """Run a guarded file transaction; callers supply worker and source setup."""
 
-    def __init__(self, year, archive, directory, entities, worker_factory, guard, *, sync_state=None):
+    def __init__(self, year, archive, directory, entities, worker_factory, guard, *, sync_state=None,
+                 source_digests=None):
         self.year, self.archive, self.directory = year, Path(archive), Path(directory)
         self.entities, self.worker_factory, self.guard = entities, worker_factory, guard
         self.sync_state = sync_state
+        self.source_digests = source_digests or {}
         self.transaction = ActiveTransaction(year, self.archive, self.directory)
 
     def run(self):
@@ -202,7 +204,8 @@ class ActiveController:
                                               not isinstance(saved.get('files'), dict)):
                         raise SyncError('Invalid active synchronization baseline')
                     baseline = saved['files'] if saved else baseline_from_entities(self.entities)
-                    plan = plan_active_sync(before_archive, before_worker, baseline, trashed)
+                    plan = plan_active_sync(before_archive, before_worker, baseline, trashed,
+                                            self.source_digests)
                     self.transaction.prepare(plan, before_archive, before_worker,
                                              trash_snapshot=trashed, asset_versions=versions,
                                              sync_state=self.sync_state)
