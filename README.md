@@ -2,6 +2,19 @@
 
 Review a photo archive one year at a time in [Immich](https://immich.app/), either on your laptop or on a Proxmox worker shared with people on your LAN. Your published archive and synchronization history stay on the laptop or an attached drive.
 
+## Photo Triage v2
+
+The dedicated web app foundation is in `pt2/`. With Docker Engine and Docker Compose installed, run these commands from the repository root.
+
+```sh
+docker compose -f pt2/compose.yaml up --build --wait
+docker compose -f pt2/compose.yaml run --build --rm checks
+```
+
+Open [localhost:8082](http://127.0.0.1:8082/) for the starter page. Set `PT2_PORT` before starting if you need another host port. The first build downloads the locked dependencies. For later offline starts with the local image already built, use `docker compose -f pt2/compose.yaml up --no-build --pull never --wait`. Stop v2 with `docker compose -f pt2/compose.yaml down`.
+
+See the [v2 architecture overview](docs/architecture.md). The rest of this README describes the existing Immich-based application.
+
 ## What you can do
 
 - **Review photos:** Start or resume a local or remote review, invite LAN participants to a remote review, synchronize decisions and new photos, and pause the review.

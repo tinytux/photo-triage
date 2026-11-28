@@ -1,0 +1,20 @@
+name: Photo Triage v2 checks
+
+on:
+  push:
+    paths: ['pt2/**', '.github/workflows/pt2-checks.yml']
+  pull_request:
+    paths: ['pt2/**', '.github/workflows/pt2-checks.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run v2 container checks
+        run: docker compose -f pt2/compose.yaml run --build --rm checks

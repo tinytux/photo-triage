@@ -1,0 +1,23 @@
+name: photo-triage-pt2
+
+services:
+  app:
+    image: photo-triage-pt2:local
+    build:
+      context: .
+      target: runtime
+    ports:
+      - "127.0.0.1:${PT2_PORT:-8082}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/healthz', timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 4
+
+  checks:
+    profiles: [checks]
+    build:
+      context: .
+      target: checks
+    init: true
+    shm_size: 256m
