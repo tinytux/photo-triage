@@ -1,0 +1,429 @@
+<div id="pt-review-wireframes">
+  <div class="pt-app">
+    <header class="pt-header">
+      <strong>Photo Triage</strong>
+      <nav aria-label="Sections">
+        <button type="button" data-action="grid" aria-current="page">Review</button>
+        <button type="button" data-action="archive">2026 archive</button>
+      </nav>
+      <button type="button" data-action="import">Import…</button>
+    </header>
+    <main class="pt-main" aria-label="Photo review"></main>
+    <div class="pt-status" role="status"></div>
+    <dialog aria-labelledby="pt-import-title">
+      <form>
+        <h2 id="pt-import-title">Import media</h2>
+        <label><input type="checkbox" name="phone" checked> Phone uploads · SMB</label>
+        <label><input type="checkbox" name="received"> Received files · laptop folder</label>
+        <label><input type="checkbox" name="complete"> I’ve finished the PhotoSync transfer</label>
+        <div class="pt-actions">
+          <button type="button" data-action="close-import">Cancel</button>
+          <button type="button" data-action="run-import" class="pt-primary" disabled>Import selected</button>
+        </div>
+      </form>
+    </dialog>
+  </div>
+</div>
+
+<style>
+  #pt-review-wireframes {
+    color-scheme: light dark;
+    --paper: light-dark(#faf9f6, #202121);
+    --ink: light-dark(#222727, #eef0ec);
+    --subtle: light-dark(#565f5b, #bac2bd);
+    --line: light-dark(#d6d8d1, #474d48);
+    --control: light-dark(#fffefa, #2a2e2c);
+    --selected: light-dark(#265848, #b5dcca);
+    --selected-ink: light-dark(#ffffff, #12281f);
+    --rejected: light-dark(#9d302a, #ffaea6);
+    --sky: light-dark(#dce4df, #414b48);
+    --ridge: light-dark(#b3c2b8, #65746b);
+    --ridge-front: light-dark(#92a69b, #536459);
+    font: 14px/1.45 system-ui, sans-serif;
+    color: var(--ink);
+  }
+  #pt-review-wireframes * { box-sizing: border-box; }
+  #pt-review-wireframes [hidden] { display: none; }
+  #pt-review-wireframes .pt-app { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; }
+  #pt-review-wireframes .pt-header {
+    min-height: 66px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap;
+    padding: 14px 94px 14px 22px; border-bottom: 1px solid var(--line);
+  }
+  #pt-review-wireframes .pt-header strong { font-size: 15px; }
+  #pt-review-wireframes .pt-header nav { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; }
+  #pt-review-wireframes .pt-header nav button { background: transparent; border-color: transparent; color: var(--subtle); }
+  #pt-review-wireframes .pt-header nav [aria-current="page"] {
+    color: var(--ink); border-color: var(--line); background: var(--control);
+  }
+  #pt-review-wireframes button {
+    color: var(--ink); background: var(--control); border: 1px solid var(--line); border-radius: 7px;
+    font: inherit; padding: 7px 11px; min-height: 34px;
+  }
+  #pt-review-wireframes button:disabled { opacity: .52; }
+  #pt-review-wireframes button.pt-primary {
+    color: var(--selected-ink); background: var(--selected); border-color: var(--selected);
+  }
+  #pt-review-wireframes button[aria-pressed="true"] { border-color: var(--selected); }
+  #pt-review-wireframes button.pt-danger { color: var(--rejected); }
+  #pt-review-wireframes .pt-main { padding: 19px 22px; min-width: 0; }
+  #pt-review-wireframes h2, #pt-review-wireframes h3, #pt-review-wireframes p, #pt-review-wireframes figure { margin: 0; }
+  #pt-review-wireframes h2 { font-size: 21px; font-weight: 650; }
+  #pt-review-wireframes h3 { font-size: 14px; font-weight: 650; }
+  #pt-review-wireframes .pt-subtle { color: var(--subtle); font-size: 12px; }
+  #pt-review-wireframes .pt-heading, #pt-review-wireframes .pt-actions, #pt-review-wireframes .pt-row {
+    display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap;
+  }
+  #pt-review-wireframes .pt-heading { justify-content: space-between; margin-bottom: 14px; }
+  #pt-review-wireframes .pt-group + .pt-group { margin-top: 15px; }
+  #pt-review-wireframes .pt-group h3 { margin-bottom: 7px; }
+  #pt-review-wireframes .pt-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 132px), 1fr)); gap: 8px;
+  }
+  #pt-review-wireframes .pt-tile { display: flex; flex-direction: column; min-width: 0; padding: 5px; text-align: left; }
+  #pt-review-wireframes .pt-tile.pt-muted-tile { border-style: dashed; }
+  #pt-review-wireframes .pt-tile .pt-caption { display: block; padding: 4px 3px 0; overflow-wrap: anywhere; }
+  #pt-review-wireframes .pt-shot {
+    position: relative; display: block; overflow: hidden; isolation: isolate; width: 100%;
+    border-radius: 4px; background: var(--sky); aspect-ratio: 16 / 9;
+  }
+  #pt-review-wireframes .pt-scene { position: absolute; inset: 0; overflow: hidden; }
+  #pt-review-wireframes .pt-scene::before, #pt-review-wireframes .pt-scene::after {
+    content: ""; position: absolute; inset: 0; background: var(--ridge);
+    clip-path: polygon(0 78%, 20% 47%, 34% 66%, 60% 26%, 83% 65%, 100% 42%, 100% 100%, 0 100%);
+  }
+  #pt-review-wireframes .pt-scene::after {
+    background: var(--ridge-front);
+    clip-path: polygon(0 65%, 25% 84%, 39% 78%, 58% 90%, 84% 64%, 100% 77%, 100% 100%, 0 100%);
+  }
+  #pt-review-wireframes .pt-shot[data-scene="a2"] .pt-scene { transform: scale(1.13) translate(-3%, 4%); }
+  #pt-review-wireframes .pt-shot[data-scene="a3"] .pt-scene { transform: scale(1.12) translate(3%, 4%); }
+  #pt-review-wireframes .pt-shot[data-scene="b"] .pt-scene { transform: scaleX(-1); }
+  #pt-review-wireframes .pt-shot[data-scene="c"] .pt-scene { transform: scaleX(-1) scale(1.35); }
+  #pt-review-wireframes .pt-shot[data-scene="d"] .pt-scene::before {
+    clip-path: polygon(0 73%, 12% 73%, 12% 35%, 35% 35%, 35% 54%, 58% 54%, 58% 23%, 78% 23%, 78% 70%, 100% 70%, 100% 100%, 0 100%);
+  }
+  #pt-review-wireframes .pt-shot[data-scene="unknown"] .pt-scene { display: none; }
+  #pt-review-wireframes .pt-overlay {
+    position: absolute; inset: auto 5px 5px auto; background: var(--control);
+    padding: 1px 5px; border-radius: 4px; font-size: 11px;
+  }
+  #pt-review-wireframes .pt-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+  #pt-review-wireframes .pt-pair button { width: 100%; min-width: 0; padding: 6px; text-align: left; }
+  #pt-review-wireframes .pt-pair .pt-shot { aspect-ratio: 3 / 2; }
+  #pt-review-wireframes .pt-pair .pt-caption { display: block; padding: 4px 1px 0; overflow-wrap: anywhere; }
+  #pt-review-wireframes .pt-pair.pt-zoom .pt-scene { scale: 1.65; }
+  #pt-review-wireframes .pt-filmstrip { display: flex; flex-wrap: wrap; gap: 6px; padding: 0; list-style: none; margin: 12px 0; }
+  #pt-review-wireframes .pt-filmstrip button { width: 67px; padding: 3px; }
+  #pt-review-wireframes .pt-review-controls {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; border-top: 1px solid var(--line); padding-top: 11px;
+  }
+  #pt-review-wireframes .pt-review-controls .pt-stars { display: inline-flex; flex-wrap: wrap; gap: 3px; }
+  #pt-review-wireframes .pt-keys { margin-top: 7px; }
+  #pt-review-wireframes .pt-stars button { padding: 4px 8px; }
+  #pt-review-wireframes .pt-publish-list { margin: 5px 0 15px; }
+  #pt-review-wireframes .pt-publish-list > div {
+    display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 9px;
+    border-bottom: 1px solid var(--line); padding: 10px 0;
+  }
+  #pt-review-wireframes .pt-publish-list dd { margin: 0; color: var(--subtle); overflow-wrap: anywhere; }
+  #pt-review-wireframes dialog {
+    width: min(402px, calc(100% - 26px)); padding: 17px; color: var(--ink); background: var(--paper);
+    border: 1px solid var(--line); border-radius: 12px;
+  }
+  #pt-review-wireframes dialog::backdrop { background: color-mix(in srgb, var(--ink) 34%, transparent); }
+  #pt-review-wireframes dialog form { display: grid; gap: 10px; }
+  #pt-review-wireframes dialog label { display: flex; align-items: center; gap: 7px; }
+  #pt-review-wireframes .pt-status { padding: 0 22px 12px; color: var(--subtle); font-size: 12px; }
+  #pt-review-wireframes .pt-status:empty { display: none; }
+  @media (max-width: 560px) {
+    #pt-review-wireframes .pt-header { padding: 10px; padding-right: 60px; gap: 7px; }
+    #pt-review-wireframes .pt-main { padding: 12px; }
+    #pt-review-wireframes .pt-status { padding-left: 12px; }
+  }
+  @media (pointer: coarse) {
+    #pt-review-wireframes button, #pt-review-wireframes dialog label { min-height: 44px; }
+  }
+</style>
+
+<script>
+(() => {
+  const root = document.getElementById("pt-review-wireframes");
+  const main = root.querySelector("main");
+  const status = root.querySelector(".pt-status");
+  const dialog = root.querySelector("dialog");
+  const form = dialog.querySelector("form");
+  const media = {
+    a1: { name: "IMG_4101.jpg", scene: "a1", time: "10:42:06" },
+    a2: { name: "IMG_4102.jpg", scene: "a2", time: "10:42:08" },
+    a3: { name: "IMG_4103.jpg", scene: "a3", time: "10:42:10" },
+    b: { name: "VID_4104.mp4", scene: "b", time: "10:44", duration: "0:18" },
+    c: { name: "IMG_4105.jpg", scene: "c", time: "11:12" },
+    d: { name: "IMG_3942.jpg", scene: "d", time: "16:23" },
+    unknown: { name: "received.jpg", scene: "unknown" },
+    phone: { name: "IMG_4110.jpg", scene: "c", time: "12:36" },
+    received: { name: "walk.jpg", scene: "d", time: "14:55" },
+    archive: { name: "IMG_2700.jpg", scene: "b", time: "08:12" }
+  };
+  const burst = ["a1", "a2", "a3"];
+  const groups = [
+    { label: "14 November", ids: [...burst, "b", "c"] },
+    { label: "8 November", ids: ["d"] }
+  ];
+  const base = {
+    screen: "grid", staged: [...burst, "b", "c", "d", "unknown"], imported: [],
+    archived: ["archive"], ratings: { archive: 5 }, favorites: { archive: true },
+    rejected: {}, removed: [], assigned: false, pair: [...burst.slice(0, 2)],
+    active: 1, zoom: false, favoritesOnly: false, opened: "b"
+  };
+  let state = structuredClone(base);
+
+  function restore(snapshot) {
+    if (snapshot?.privateContent?.version === 1) {
+      state = { ...structuredClone(base), ...snapshot.privateContent.state };
+    }
+  }
+
+  function save() {
+    window.openai?.setWidgetState?.({
+      modelContent: { screen: state.screen, comparisonZoom: state.zoom },
+      privateContent: { version: 1, state }
+    })?.catch(() => {});
+  }
+
+  function shot(id, label = "") {
+    return `<span class="pt-shot" aria-hidden="true" data-scene="${media[id].scene}">
+      <span class="pt-scene"></span>${label ? `<span class="pt-overlay">${label}</span>` : ""}
+    </span>`;
+  }
+
+  function tile(id, archive = false) {
+    const item = media[id];
+    const note = [state.rejected[id] ? "Rejected" : "", state.favorites[id] ? "Favorite" : "",
+      state.ratings[id] > 0 ? "★".repeat(state.ratings[id]) : ""].filter(Boolean).join(" · ");
+    return `<button type="button" class="pt-tile ${state.rejected[id] ? "pt-muted-tile" : ""}" data-action="item" data-id="${id}">
+      ${shot(id, item.duration ? `▶ ${item.duration}` : "")}
+      <span class="pt-caption">${archive || !item.time ? item.name : item.time}</span>
+      ${note ? `<span class="pt-caption pt-subtle">${note}</span>` : ""}
+    </button>`;
+  }
+
+  function drawGrid() {
+    const extras = state.imported.filter(id => state.staged.includes(id));
+    const allGroups = extras.length ? [{ label: "Latest import", ids: extras }, ...groups] : groups;
+    const cards = allGroups.map(({ label, ids }) => {
+      const pending = ids.filter(id => state.staged.includes(id));
+      if (!pending.length) return "";
+      const burstIds = pending.filter(id => burst.includes(id));
+      const first = burstIds[0];
+      const burstButton = first ? `<button type="button" class="pt-tile" data-action="compare">
+        ${shot(first, "Burst")}<span class="pt-caption">Compare ${burstIds.length} photos</span>
+        <span class="pt-caption pt-subtle">10:42${burstIds.some(id => state.rejected[id]) ? " · Includes rejection" : ""}</span>
+      </button>` : "";
+      return `<section class="pt-group"><h3>${label}</h3><div class="pt-grid">${burstButton}${pending.filter(id => !burst.includes(id)).map(id => tile(id)).join("")}</div></section>`;
+    }).join("");
+    const undated = state.staged.includes("unknown")
+      ? `<section class="pt-group"><h3>${state.assigned ? "Date unavailable · 2026" : "Needs year"}</h3><div class="pt-grid">${tile("unknown")}</div></section>` : "";
+    const stagedRejected = state.staged.filter(id => state.rejected[id]).length;
+    const archiveRejected = state.archived.filter(id => state.rejected[id]).length;
+    main.innerHTML = `<div class="pt-heading"><div><h2>Review batch</h2>
+      <p class="pt-subtle">${state.staged.length} staged · ${stagedRejected + archiveRejected} rejected</p></div>
+      <button type="button" data-action="publish-preview" class="pt-primary"${state.staged.length || archiveRejected ? "" : " disabled"}>Preview publish</button></div>
+      ${cards || undated ? cards + undated : "<p>Import photos and videos to start a review.</p>"}`;
+  }
+
+  function controls(id) {
+    const item = media[id];
+    return `<div class="pt-review-controls">
+      <span>${item.name}</span>
+      <div class="pt-stars" role="group" aria-label="Star rating">
+        ${[1, 2, 3, 4, 5].map(n => `<button type="button" data-action="rate" data-rating="${n}" aria-label="${n} ${n === 1 ? "star" : "stars"}" aria-pressed="${state.ratings[id] === n}">${n <= (state.ratings[id] ?? 0) ? "★" : "☆"}</button>`).join("")}
+      </div>
+      <button type="button" data-action="favorite" aria-pressed="${Boolean(state.favorites[id])}">${state.favorites[id] ? "♥" : "♡"} Favorite</button>
+      <button type="button" data-action="reject" class="pt-danger">${state.rejected[id] ? "Undo reject" : "Reject"}</button>
+    </div>`;
+  }
+
+  function drawCompare() {
+    main.innerHTML = `<div class="pt-heading"><div class="pt-actions">
+      <button type="button" data-action="grid">← Grid</button><h2>14 November · Burst</h2></div>
+      <button type="button" data-action="zoom" aria-pressed="${state.zoom}">${state.zoom ? "Fit both" : "Zoom both"}</button></div>
+      <div class="pt-pair ${state.zoom ? "pt-zoom" : ""}">
+        ${state.pair.map((id, side) => `<button type="button" data-action="side" data-side="${side}"
+          aria-pressed="${state.active === side}" aria-label="Select ${side ? "right" : "left"} photo, ${media[id].name}">
+          ${shot(id, state.rejected[id] ? "Rejected" : "")}
+          <span class="pt-caption">${side ? "Right" : "Left"} · ${media[id].time}</span></button>`).join("")}
+      </div>
+      <ul class="pt-filmstrip" aria-label="Photos in this burst">${burst.map(id => `<li>
+        <button type="button" data-action="frame" data-id="${id}" aria-pressed="${state.pair[state.active] === id}"
+          aria-label="Show ${media[id].name} in the selected pane">${shot(id)}<span class="pt-subtle">${media[id].name.slice(4, 8)}</span></button>
+      </li>`).join("")}</ul>
+      ${controls(state.pair[state.active])}
+      <p class="pt-keys pt-subtle">← / → Frames · 1–5 Stars · F Favorite · R Reject</p>`;
+  }
+
+  function drawItem() {
+    const id = state.opened;
+    const item = media[id];
+    const back = state.archived.includes(id) ? ["archive", "Archive"] : ["grid", "Grid"];
+    main.innerHTML = `<div class="pt-heading"><div class="pt-actions">
+      <button type="button" data-action="${back[0]}">← ${back[1]}</button><h2>${item.name}</h2></div>
+      ${id === "unknown" ? `<button type="button" data-action="assign"${state.assigned ? " disabled" : ""}>${state.assigned ? "Assigned to 2026" : "Assign to 2026"}</button>` : ""}</div>
+      <figure aria-label="${item.duration ? "Video preview layout" : "Photo preview layout"}">${shot(id, item.duration ? `▶ ${item.duration}` : "")}</figure>
+      ${controls(id)}`;
+  }
+
+  function summarize() {
+    const rejected = state.staged.filter(id => state.rejected[id]);
+    const waiting = state.staged.filter(id => id === "unknown" && !state.assigned && !state.rejected[id]);
+    const ready = state.staged.filter(id => !rejected.includes(id) && !waiting.includes(id));
+    const archiveRejected = state.archived.filter(id => state.rejected[id]);
+    return { rejected, archiveRejected, waiting, ready };
+  }
+
+  function drawPublish() {
+    const { rejected, archiveRejected, waiting, ready } = summarize();
+    main.innerHTML = `<div class="pt-heading"><div><h2>Publish to 2026</h2>
+      <p class="pt-subtle"><code>Photos/2026/</code></p></div></div>
+      <dl class="pt-publish-list">
+        <div><dt>Add to yearly folder</dt><dd>${ready.length}</dd></div>
+        <div><dt>Remove rejected review copies</dt><dd>${rejected.length}</dd></div>
+        ${archiveRejected.length ? `<div><dt>Remove from yearly folder</dt><dd>${archiveRejected.length}</dd></div>` : ""}
+        <div><dt>Leave in staging</dt><dd>${waiting.length}${waiting.length ? " · needs a year" : ""}</dd></div>
+      </dl>
+      <div class="pt-actions"><button type="button" data-action="grid">Back to review</button>
+        <button type="button" data-action="publish" class="pt-primary"${ready.length || rejected.length || archiveRejected.length ? "" : " disabled"}>Publish changes</button></div>`;
+  }
+
+  function drawArchive() {
+    const items = state.archived.filter(id => !state.favoritesOnly || state.favorites[id])
+      .sort((a, b) => (state.ratings[b] ?? 0) - (state.ratings[a] ?? 0));
+    main.innerHTML = `<div class="pt-heading"><div><h2>2026 keepers</h2><p class="pt-subtle">Highest rated first</p></div>
+      <button type="button" data-action="filter-favorites" aria-pressed="${state.favoritesOnly}">Favorites only</button></div>
+      <div class="pt-grid">${items.map(id => tile(id, true)).join("")}</div>
+      ${items.length ? "" : "<p>No favorites in this year.</p>"}`;
+  }
+
+  function render() {
+    const views = { grid: drawGrid, compare: drawCompare, item: drawItem, publish: drawPublish, archive: drawArchive };
+    (views[state.screen] ?? drawGrid)();
+    const activeNav = state.screen === "archive" || (state.screen === "item" && state.archived.includes(state.opened))
+      ? "archive" : "grid";
+    root.querySelectorAll("nav button").forEach(button => {
+      if (button.dataset.action === activeNav) button.setAttribute("aria-current", "page");
+      else button.removeAttribute("aria-current");
+    });
+  }
+
+  function current() {
+    return state.screen === "compare" ? state.pair[state.active] : state.opened;
+  }
+
+  function change(action, data = {}) {
+    const id = current();
+    let message = "";
+    switch (action) {
+      case "grid": case "archive": case "compare": state.screen = action; break;
+      case "item": state.opened = data.id; state.screen = "item"; break;
+      case "publish-preview": state.screen = "publish"; break;
+      case "zoom": state.zoom = !state.zoom; break;
+      case "side": state.active = Number(data.side); break;
+      case "frame": {
+        const other = 1 - state.active;
+        if (state.pair[other] === data.id) state.active = other;
+        else state.pair[state.active] = data.id;
+        break;
+      }
+      case "rate": {
+        const value = Number(data.rating);
+        state.ratings[id] = state.ratings[id] === value ? 0 : value;
+        message = state.ratings[id] ? `Rating saved for ${media[id].name}.` : `Rating cleared for ${media[id].name}.`;
+        break;
+      }
+      case "favorite":
+        state.favorites[id] = !state.favorites[id];
+        message = state.favorites[id] ? "Favorite saved." : "Favorite cleared.";
+        break;
+      case "reject":
+        state.rejected[id] = !state.rejected[id];
+        message = state.rejected[id] ? `${media[id].name} marked as rejected.` : "Rejection undone.";
+        break;
+      case "assign": state.assigned = true; message = "Assigned to 2026."; break;
+      case "filter-favorites": state.favoritesOnly = !state.favoritesOnly; break;
+      case "publish": {
+        const { ready, rejected, archiveRejected, waiting } = summarize();
+        state.archived = state.archived.filter(id => !archiveRejected.includes(id)).concat(ready);
+        state.removed.push(...rejected, ...archiveRejected);
+        state.staged = waiting;
+        state.screen = "archive";
+        state.favoritesOnly = false;
+        message = `Published ${ready.length} · Removed ${rejected.length + archiveRejected.length} copies · ${waiting.length} still staged.`;
+        break;
+      }
+      default: return;
+    }
+    render();
+    status.textContent = message;
+    save();
+  }
+
+  function updateImport() {
+    const { phone, received, complete } = form.elements;
+    form.querySelector('[data-action="run-import"]').disabled = !(phone.checked || received.checked) || (phone.checked && !complete.checked);
+  }
+
+  function runImport() {
+    const data = new FormData(form);
+    if (data.has("phone") && !data.has("complete")) return;
+    const next = ["phone", "received"].filter(id => data.has(id) && !state.imported.includes(id));
+    state.imported.push(...next);
+    state.staged.push(...next);
+    dialog.close();
+    form.elements.complete.checked = false;
+    change("grid");
+    status.textContent = next.length ? `Imported ${next.length} into staging.` : "These files are already catalogued.";
+  }
+
+  root.addEventListener("click", event => {
+    const button = event.target.closest("button[data-action]");
+    if (!button) return;
+    const { action } = button.dataset;
+    if (action === "import") { updateImport(); dialog.showModal(); return; }
+    if (action === "close-import") { dialog.close(); return; }
+    if (action === "run-import") { runImport(); return; }
+    const screen = state.screen;
+    const refocus = document.activeElement === button && main.contains(button);
+    change(action, button.dataset);
+    if (refocus) {
+      const replacement = screen === state.screen
+        ? [...main.querySelectorAll("button")].find(other => other.dataset.action === action &&
+            Object.keys(button.dataset).every(key => other.dataset[key] === button.dataset[key]))
+        : main.querySelector("button");
+      replacement?.focus();
+    }
+  });
+
+  form.addEventListener("change", updateImport);
+
+  root.addEventListener("keydown", event => {
+    if (dialog.open || state.screen !== "compare" || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (/^[1-5]$/.test(event.key)) change("rate", { rating: event.key });
+    else if (event.key.toLowerCase() === "f") change("favorite");
+    else if (event.key.toLowerCase() === "r") change("reject");
+    else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      const direction = event.key === "ArrowLeft" ? -1 : 1;
+      const index = (burst.indexOf(current()) + direction + burst.length) % burst.length;
+      change("frame", { id: burst[index] });
+    }
+    else return;
+    event.preventDefault();
+    main.querySelector('button[data-action="side"][aria-pressed="true"]')?.focus();
+  });
+
+  restore(window.openai?.widgetState);
+  render();
+  window.addEventListener("openai:set_globals", event => {
+    const snapshot = event.detail?.globals?.widgetState;
+    if (snapshot?.privateContent?.version === 1) { restore(snapshot); render(); }
+  });
+})();
+</script>

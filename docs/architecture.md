@@ -29,6 +29,8 @@ See the [run and check commands](../README.md#photo-triage-v2) and the [stack an
 
 ## Planned workflow
 
-PhoneSync will continue to deliver Android photos and videos to LAN SMB storage. A v2 import will read completed transfers and the laptop's received-media folder. The app will keep review decisions and rejection history in inspectable files and publish keepers to flat yearly folders. The current foundation serves a starter page and a service status endpoint. Media storage will be connected when the workflow is implemented.
+PhotoSync will continue to deliver Android photos and videos to LAN SMB storage. On startup, v2 will scan configured sources recursively and add new media to one persistent Review inbox. The reviewer can publish capture-date ranges in any order. Per-file history lets later arrivals from a previously published month enter the inbox while its keepers remain in the yearly folder. The current foundation serves a starter page and a service status endpoint. [Review workflow plan](local-photo-triage-plan.md)
 
-The exact review screens and keyboard interactions, publish experience, and migration from the Immich workflow remain open. Proxmox is a later deployment option. LAN access and delivery of the yearly folders back to the laptop will need their own design.
+Rejection applies to inbox items only. Publication history persists independently of the yearly folder so manual deletions are respected on later scans. Publishing must preserve the original input file’s Modified and Created timestamps. Created-time support needs verification on the intended storage.
+
+The default inbox layout is Day Grid, a full-width chronological grid grouped by capture day. The detailed review screen, keyboard interactions, publish experience, and migration from the Immich workflow remain open. Proxmox is a later deployment option. LAN access and delivery of the yearly folders back to the laptop will need their own design.

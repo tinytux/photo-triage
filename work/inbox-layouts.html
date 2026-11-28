@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Photo Triage · Inbox layout studies</title>
+<style>
+:root { color-scheme: light; --ink:#252b27; --quiet:#536059; --line:#c4c9c0; --paper:#fafaf5; --accent:#245844; --wash:#dfebe1; }
+* {box-sizing:border-box}
+body {margin:0;background:#edece5;color:var(--ink);font:16px/1.45 "Inter",system-ui,sans-serif}
+main {max-width:1240px;margin:auto;padding:26px clamp(12px,4vw,55px) 48px}
+h1,h2,h3,p {margin:0}
+h1,h2 {font:normal clamp(29px,4vw,43px)/1.15 Georgia,serif;letter-spacing:-.035em}
+h3 {font-size:16px}
+button {font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:5px;padding:.42em .8em;cursor:pointer}
+button:hover {border-color:var(--accent)}
+button:focus-visible {outline:3px solid #b26127;outline-offset:3px}
+button[aria-pressed=true],.primary {background:var(--accent);color:white;border-color:var(--accent)}
+header, .toolbar, .row, nav, .card-foot {display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+header {justify-content:space-between;margin-bottom:12px}
+.study-note, .muted {color:var(--quiet)}
+.study-note {margin:8px 0 21px;max-width:77ch}
+.app {background:var(--paper);border:1px solid #adb5aa;border-radius:10px;overflow:hidden;box-shadow:0 5px 18px #30382d0e}
+.bar {padding:10px 22px;background:#283b32;color:#fff;display:flex;justify-content:space-between;gap:12px;font-size:14px}
+.app-head {padding:19px 22px 15px;border-bottom:1px solid var(--line)}
+.title-row {display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.app h2 {font-size:32px}
+.toolbar {margin-top:13px;font-size:14px}
+.content {padding:18px 22px 22px}
+.split {display:grid;grid-template-columns:170px minmax(0,1fr);gap:22px;align-items:start}
+aside {display:grid;gap:5px}
+aside h3 {margin-bottom:6px}
+aside button {text-align:left;display:flex;align-items:center;justify-content:space-between}
+.day+.day {margin-top:20px}
+.day-head {display:flex;align-items:baseline;gap:10px;margin-bottom:8px}
+small,.stamp {font:12px/1.4 ui-monospace,monospace}
+.grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(128px,100%),1fr));gap:9px}
+.tile {min-width:0;padding:3px;background:white;text-align:left}
+.tile[aria-current=true] {outline:2px solid var(--accent);outline-offset:0}
+.card-foot {padding:5px 3px 2px;justify-content:space-between;gap:2px}
+.fresh {color:var(--accent);font-weight:650}
+.scene {display:block;position:relative;isolation:isolate;overflow:hidden;aspect-ratio:16/10;background:var(--sky)}
+.scene::before,.scene::after {content:"";position:absolute;inset:0;z-index:-1}
+.scene::before {background:var(--far);clip-path:polygon(0 75%,27% 37%,47% 62%,68% 23%,100% 66%,100% 100%,0 100%)}
+.scene::after {background:var(--near);clip-path:polygon(0 75%,32% 63%,61% 79%,100% 58%,100% 100%,0 100%)}
+.lake {--sky:#dee7e8;--far:#94aaa9;--near:#718f9b}
+.ridge {--sky:#e9dfcb;--far:#a89d84;--near:#787d68}
+.town {--sky:#e4d9d0;--far:#bc9b8e;--near:#957e70}
+.town::before {clip-path:polygon(0 55%,20% 55%,20% 37%,45% 37%,45% 62%,70% 62%,70% 26%,90% 26%,90% 52%,100% 52%,100% 100%,0 100%)}
+.wood {--sky:#dbe0d4;--far:#a5b39b;--near:#768a76}
+.wood::before {clip-path:polygon(0 80%,22% 27%,38% 66%,52% 17%,72% 67%,88% 37%,100% 64%,100% 100%,0 100%)}
+.marker {position:absolute;bottom:5px;left:5px;background:#26352fee;color:#fff;font:12px/1.25 system-ui,sans-serif;border-radius:3px;padding:2px 5px}
+.inspector {background:#f1f2eb;border:1px solid var(--line);padding:12px;border-radius:6px}
+.inspector>.scene {width:100%;max-height:310px;margin-bottom:10px}
+.inspector .row {margin-top:8px}
+.film {display:flex;gap:7px;overflow:auto;padding:5px 3px 7px}
+.film .tile {flex:0 0 104px}
+dialog {width:min(570px,94vw);border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink)}
+dialog::backdrop {background:#17251dcc}
+dialog .row {justify-content:space-between;margin-bottom:10px}
+@media(max-width:700px){main{padding:16px 10px}.bar,.app-head,.content{padding-left:13px;padding-right:13px}.split{grid-template-columns:1fr;gap:14px}aside{display:flex;align-items:center;overflow:auto;padding:3px}aside>*{flex:none}aside button{gap:8px}.grid{grid-template-columns:repeat(auto-fill,minmax(min(112px,100%),1fr))}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Inbox layout studies</h1><nav aria-label="Wireframe layout"></nav></header>
+<p class="study-note" id="note"></p>
+<section class="app" aria-label="Inbox wireframe">
+<div class="bar"><strong>Photo Triage</strong><span>Scan complete · 3 added</span></div>
+<div class="app-head">
+<div class="title-row"><div><h2 id="heading"></h2><p class="muted" id="summary"></p></div><button class="primary" id="resume"></button></div>
+<div class="toolbar" id="filters"></div>
+</div>
+<div class="content" id="content"></div>
+</section>
+</main>
+<dialog aria-labelledby="preview-title"><div class="row"><h3 id="preview-title">Item preview</h3><button id="close">Close</button></div><div id="preview"></div></dialog>
+<script>
+const layouts = {
+  grid: ['Day Grid', 'Browse all dates on one page. The wide contact sheet gives neighboring photos room and makes similar frames easy to spot.'],
+  months: ['Month navigator', 'Jump directly to October or revisit September. The month counts show where work remains after a scan.'],
+  focus: ['Day & preview', 'Pick a day, then move through its filmstrip. The large preview gives each photo or video more screen space.']
+};
+const days = [
+  ['18 Sep 2026', 'September', ['09:08/lake', '09:10/lake/new', '09:12/ridge']],
+  ['03 Oct 2026', 'October', ['10:21/wood', '10:22/wood', '10:23/wood', '11:02/lake/video', '16:40/town/new']],
+  ['11 Oct 2026', 'October', ['14:04/town', '14:18/ridge', '14:28/ridge/video']],
+  ['Date unknown', 'Undated', ['—/town/new']]
+];
+const media = days.flatMap(([day, month, files], d) => files.map((spec, i) => {
+  const [time, scene, flag] = spec.split('/');
+  return {id:d * 10 + i, day, month, time, scene, fresh:flag==='new', video:flag==='video',
+    name:(flag==='video'?'VID_':'IMG_')+(301+d*10+i)+(flag==='video'?'.mp4':'.jpg')};
+}));
+// This saved selection predates the latest scan. It contains the original four October 3 items.
+const saved = [10,11,12,13];
+const state = {layout:'grid', scope:'all', reviewing:false, month:'All dates', day:days[1][0], selected:11, reviewPlace:11};
+const el = id => document.getElementById(id);
+const dialog = document.querySelector('dialog');
+const nav = document.querySelector('nav');
+function scene(m) {
+  const badge = m.video ? '<span class="marker">▶ 0:18</span>' : '';
+  return '<span aria-hidden="true" class="scene '+m.scene+'">'+badge+'</span>';
+}
+function tile(m) {
+  return '<button class="tile" data-id="'+m.id+'" aria-current="'+(m.id===state.selected)+'" aria-label="'+
+    [m.name,m.day,m.time,m.fresh?'added this scan':''].join(' ').trim()+'">'+scene(m)+
+    '<span class="card-foot"><small>'+m.time+'</small>'+(m.fresh?'<small class="fresh">New</small>':'')+'</span></button>';
+}
+function inspector(m) {
+  return '<div class="inspector">'+scene(m)+'<strong>'+m.name+'</strong><p class="muted">'+m.day+' · '+m.time+
+    ' · '+(m.video?'Video · 18 seconds':'Photo')+(m.fresh?' · Added this scan':'')+'</p></div>';
+}
+function choice(label,value,active,attr) {
+  return '<button data-'+attr+'="'+value+'" aria-pressed="'+(value===active)+'">'+label+'</button>';
+}
+function rail(title, values, active, attr, items, key) {
+  return '<aside aria-label="'+title+'"><h3>'+title+'</h3>'+values.map(v=>choice(v+' <small>'+
+    items.filter(m=>v==='All dates'||m[key]===v).length+'</small>',v,active,attr)).join('')+'</aside>';
+}
+function redraw() {
+  const items=media.filter(m=>state.reviewing?saved.includes(m.id):state.scope==='all'||m.fresh);
+  nav.innerHTML=Object.entries(layouts).map(([k,v])=>choice(v[0],k,state.layout,'layout')).join('');
+  el('note').textContent=layouts[state.layout][1];
+  el('heading').textContent=state.reviewing?'Saved October review':'Review inbox';
+  el('summary').textContent=state.reviewing?'3 October · 4 items in your saved selection':'12 pending · September–October 2026 · 1 undated';
+  el('resume').textContent=state.reviewing?'Back to inbox':'Resume October review';
+  el('filters').innerHTML=state.reviewing?'':choice('All pending · 12','all',state.scope,'scope')+choice('Added this scan · 3','new',state.scope,'scope');
+  let sidebar='', body='', visible=items;
+  if(state.layout==='months') {
+    const months=['All dates',...new Set(items.map(m=>m.month))];
+    if(!months.includes(state.month)) state.month='All dates';
+    sidebar=rail('Months',months,state.month,'month',items,'month');
+    visible=items.filter(m=>state.month==='All dates'||m.month===state.month);
+  }
+  if(state.layout==='focus') {
+    const dates=[...new Set(items.map(m=>m.day))];
+    if(!dates.includes(state.day)) state.day=dates[0];
+    sidebar=rail('Days',dates,state.day,'day',items,'day');
+    visible=items.filter(m=>m.day===state.day);
+    const current=visible.find(m=>m.id===state.selected)||visible[0];
+    state.selected=current.id;
+    body='<section><div class="day-head"><h3>'+state.day+'</h3><small>'+visible.length+' items</small></div>'+inspector(current)+
+      '<div class="film" aria-label="Day filmstrip">'+visible.map(tile).join('')+'</div></section>';
+  } else {
+    for(const day of new Set(visible.map(m=>m.day))) {
+      const group=visible.filter(m=>m.day===day);
+      body+='<section class="day"><div class="day-head"><h3>'+day+'</h3><small>'+group.length+
+        (group.length===1?' item':' items')+'</small></div><div class="grid">'+group.map(tile).join('')+'</div></section>';
+    }
+  }
+  el('content').innerHTML=sidebar?'<div class="split">'+sidebar+'<div>'+body+'</div></div>':body;
+}
+document.addEventListener('click', event=>{
+  const b=event.target.closest('button');
+  if(!b) return;
+  if(b.id==='close') {dialog.close();return;}
+  let refocus='';
+  if(b.id==='resume') {
+    state.reviewing=!state.reviewing; state.month='All dates';
+    if(state.reviewing) {
+      state.selected=state.reviewPlace;
+      state.day=media.find(m=>m.id===state.selected).day;
+    }
+  } else if(b.dataset.id!==undefined) {
+    const m=media.find(item=>item.id===Number(b.dataset.id));
+    state.selected=m.id; state.day=m.day;
+    if(state.reviewing) state.reviewPlace=m.id;
+    redraw();
+    const active=document.querySelector('[data-id="'+m.id+'"]');
+    active.focus();
+    if(state.layout!=='focus') {el('preview').innerHTML=inspector(m);dialog.showModal();}
+    return;
+  } else {
+    for(const key of ['layout','scope','month','day']) {
+      if(b.dataset[key]===undefined) continue;
+      state[key]=b.dataset[key]; refocus='[data-'+key+'="'+state[key]+'"]';
+      if(key==='scope') state.month='All dates';
+    }
+  }
+  redraw();
+  if(refocus) document.querySelector(refocus)?.focus();
+  if(b.id==='resume' && state.reviewing) document.querySelector('[data-id="'+state.selected+'"]')?.focus();
+});
+redraw();
+</script>
+</body>
+</html>
