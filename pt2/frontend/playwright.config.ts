@@ -9,8 +9,9 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   webServer: {
-    command: "python -m uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8000",
+    command: "mkdir -p /tmp/pt2-test-input && python -m uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8000",
     cwd: "..",
+    env: { PT2_STATE: "/tmp/pt2-browser-tests", PT2_SOURCES: '["/tmp/pt2-test-input"]' },
     url: `${serviceUrl}/healthz`,
   },
 });

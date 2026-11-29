@@ -14,6 +14,6 @@ Photo Triage will be used a few times a year and maintained by coding agents. Th
 
 ## Consequences
 
-The host needs Docker and a browser. Future agents can run the same checks as CI and upgrade the dependencies in a controlled build. Two language toolchains are required at build and test time. The runtime runs Python and serves the bundled frontend.
+The host needs Docker and a browser. Future agents can run the same checks as CI and upgrade the dependencies in a controlled build. Two language toolchains are required at build and test time. The runtime runs Python, serves the bundled frontend, and includes ExifTool and FFmpeg for local media processing. Compose mounts read-only inputs and one writable state directory for staged originals, previews, and JSON records.
 
 The same image can move to Proxmox once LAN access and storage configuration are designed. Revisit this deployment decision when that work starts.

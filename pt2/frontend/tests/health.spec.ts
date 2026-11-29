@@ -1,15 +1,90 @@
+import { execFileSync } from "node:child_process";
+import { copyFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 
-test("the built page shows the API is ready", async ({ page }) => {
+test("the built Day Grid opens the inbox", async ({ page }) => {
   await page.goto("/");
-
-  await expect(page.getByRole("heading", { name: "Photo Triage v2" })).toBeVisible();
-  await expect(page.getByRole("status")).toHaveText("Service ready");
+  await expect(page.getByRole("heading", { name: "Review inbox" })).toBeVisible();
+  await expect(page.getByRole("status")).toHaveText("Scan complete · 0 added");
+  await expect(page.getByText("0 pending")).toBeVisible();
 });
 
-test("the page reports an unavailable API", async ({ page }) => {
-  await page.route("**/healthz", (route) => route.fulfill({ status: 503 }));
+test("an unconfigured inbox explains how to connect a source", async ({ page }) => {
+  await page.route("**/api/scan", route => route.fulfill({ json: {
+    running: false, added: 0, checked: 0, issues: 0, messages: [], inputs: [],
+  } }));
   await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Connect an input folder" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Scan again" })).toHaveCount(0);
+});
 
-  await expect(page.getByRole("status")).toHaveText("Service unavailable");
+test("the page reports an unavailable inbox", async ({ page }) => {
+  await page.route("**/api/scan", route => route.fulfill({ status: 503 }));
+  await page.goto("/");
+  await expect(page.getByRole("alert")).toContainText("Could not load the inbox");
+});
+
+test("Day Grid restores the selected item when an earlier day arrives", async ({ page }) => {
+  const source = "/tmp/pt2-test-input/";
+  function media(name: string, color: string) {
+    execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", `color=c=${color}:s=64x48`,
+      "-frames:v", "1", "-threads", "1", source + name]);
+  }
+  media("VID_20261003_120000.mp4", "green");
+  media("received.jpg", "blue");
+  await page.goto("/");
+  await page.getByRole("button", { name: "Scan again" }).click();
+  await expect(page.getByText("2 pending")).toBeVisible();
+  const tile = page.getByRole("button", { name: /VID_20261003/ });
+  await tile.click();
+  await expect(tile).toHaveAttribute("aria-pressed", "true");
+  media("IMG_20260918_120000.jpg", "red");
+  copyFileSync(source + "received.jpg", source + "renamed.jpg");
+  await page.reload();
+  await page.getByRole("button", { name: "Scan again" }).click();
+  await expect(page.getByText("3 pending")).toBeVisible();
+  await expect(tile).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("section h2").first()).toContainText("September");
+  await expect(page.locator("section h2").last()).toContainText("Undated");
+  await expect(page.getByRole("status")).toHaveText("Scan complete · 1 added");
+
+  // Pick in reverse order and include all dated tiles between the two day headings.
+  await page.getByRole("button", { name: /October.*2026/ }).click();
+  await expect(page.getByRole("button", { name: "Start review · 1 item", exact: true })).toBeEnabled();
+  await page.getByRole("button", { name: /September.*2026/ }).click();
+  await page.getByRole("button", { name: "Start review · 2 items" }).click();
+  await expect(page.locator(".tile")).toHaveCount(2);
+  await expect(page.locator(".media-stage img")).toHaveJSProperty("naturalWidth", 64);
+  await expect(page.getByText("2 to keep · 0 rejected")).toBeVisible();
+  await page.getByRole("button", { name: "Reject", exact: true }).click();
+  await expect(page.getByText("1 to keep · 1 rejected")).toBeVisible();
+  await page.getByRole("combobox", { name: "Rating" }).selectOption("4");
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page.locator("video")).toBeVisible();
+  await page.getByRole("button", { name: /Favorite/ }).click();
+  await expect(page.getByText("Item 2 of 2")).toBeVisible();
+  await page.reload();
+  await expect(tile).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Pause review" })).toBeVisible();
+  media("IMG_20261003_103000.jpg", "yellow");
+  await page.getByRole("button", { name: "Scan again" }).click();
+  await expect(page.getByRole("status")).toHaveText("Scan complete · 1 added");
+  await expect(page.locator(".tile")).toHaveCount(2);
+  await page.getByRole("button", { name: "Pause review" }).click();
+  await expect(page.getByText("4 pending")).toBeVisible();
+  await page.getByRole("button", { name: /IMG_20261003/ }).click();
+  await page.reload();
+  await page.getByRole("button", { name: "Resume review" }).click();
+  await expect(page.locator(".tile")).toHaveCount(2);
+  await expect(tile).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: /Favorite/ })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Previous" }).click();
+  await expect(page.getByRole("combobox", { name: "Rating" })).toHaveValue("4");
+  await page.getByRole("button", { name: "Undo rejection" }).click();
+  await expect(page.getByText("2 to keep · 0 rejected")).toBeVisible();
+  await page.getByRole("button", { name: "Abort review" }).click();
+  await expect(page.getByText("4 pending")).toBeVisible();
+  await page.getByRole("button", { name: /October.*2026/ }).click();
+  await page.getByRole("button", { name: "Start review · 2 items" }).click();
+  await expect(page.getByRole("button", { name: /IMG_20261003/ })).toBeVisible();
 });

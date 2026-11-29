@@ -2,6 +2,22 @@
 
 The dedicated local web app will have **one persistent Review inbox**. Each scan adds newly discovered photos and videos. The reviewer chooses a capture-date range and can publish ranges in any order. Publication history belongs to individual files. Every calendar date stays open to later arrivals. [V2 architecture](architecture.md)
 
+## Accepted review interface
+
+| Task | Chosen interface | Status |
+|---|---|---|
+| Browse pending media | Day Grid grouped by capture day | Implemented |
+| Start or resume a range | Pick on the grid, with fixed membership and a saved position | Implemented |
+| Reject, rate, or favorite | Large preview of one item, a thumbnail filmstrip, and Previous / Next controls | Implemented |
+
+Large preview opens on the saved item. The reviewer can reject or undo rejection, set or clear a 1–5 star rating, and toggle a favorite independently. Every item starts as a keeper. Show the keep and reject counts as decisions are saved. [Decision controls wireframe](../work/review-decision-wireframes.html#focus)
+
+### Lifetime of review changes
+
+- **Pause or close the app.** Save the range, position, and draft changes in local JSON. Resuming continues the same review, including changes made before the pause.
+- **Abort review.** Discard the entire active review draft, including favorite toggles, rating changes, and rejection marks. All items return to their pre-review state, including any existing ratings and favorites. Staged media, source files, yearly copies, XMP sidecars, and prior publication and rejection history stay intact.
+- **Finish and publish.** Confirmation commits the draft. Copy keepers and their metadata into the yearly folders. For each rejected item, durably record its original hash before removing its triage copy. Source files stay read-only throughout. Once publishing starts, an interruption resumes the confirmed operation.
+
 ## Approaches considered
 
 | Approach | Effort | What you gain and what you give up |
@@ -14,9 +30,9 @@ The dedicated local web app will have **one persistent Review inbox**. Each scan
 ## A review session
 
 - **Launch after transferring media.** On manual startup, scan all configured input folders and their subfolders read-only. This includes the PhotoSync SMB folders and the laptop folder for received files. Stage new media locally. An interrupted scan can restart and reuse verified files. If a source is unavailable, report it and allow review of staged media.
-- **Resume in the inbox.** Day Grid is the default inbox layout. Show pending photos and videos in a full-width chronological grid grouped by capture day. Save the last selected item so a new scan can insert older photos while preserving the reviewer’s place. The detailed review screen and controls remain open. Ideas for later include an “Added this scan” filter, expandable same-device bursts, and side-by-side photo comparison. Review videos individually.
-- **Choose a range and review.** Starting a review saves the IDs of the pending items in the selected range. Reopening the app restores that selection and the last selected item. New arrivals within those dates join the inbox for a later pass. Save rejections, independent favorites, and optional 1–5 star ratings as each decision is made. Unrated photos and videos are eligible keepers. Items lacking a usable date remain visible for manual assignment.
-- **Preview and publish.** Show the selected range and counts of eligible keepers, rejections, and unresolved items. Confirm the selection once to publish every eligible item in it that the reviewer has not rejected. Copy each keeper into the appropriate flat yearly folder with an adjacent XMP sidecar for ratings and favorites. Retry an interrupted publish using the same confirmed decisions. Other pending items stay in the inbox. Later removal of a source file has no effect on a published keeper.
+- **Resume in the inbox.** Day Grid is the default inbox layout. Show pending photos and videos in a full-width chronological grid grouped by capture day. Save the last selected item so a new scan can insert older photos while preserving the reviewer’s place. Ideas for later include an “Added this scan” filter, expandable same-device bursts, and side-by-side photo comparison. Review videos individually.
+- **Choose a range and review.** Use **Pick on the grid**. Select one capture day at its heading, then optionally select a second day to include every day between them. Show the pending item count before the reviewer chooses **Start review**. Starting a review saves the IDs of those items. Reopening the app restores that selection and the last selected item. New arrivals within those dates join the inbox for a later pass. Every photo and video in the saved range starts as a keeper. The reviewer marks unwanted items for rejection and can independently assign 1–5 stars or a favorite. An untouched item stays a keeper, even if the reviewer never opens it. Save each decision in the review draft as it is made so pausing or closing the app preserves the work for later. Items lacking a usable date remain visible for manual assignment.
+- **Finish review and publish.** Pausing leaves the range open. When the reviewer chooses to finish, show the range and counts of keepers, rejections, and any unresolved items. One confirmation publishes the eligible keepers and records the rejections. For example, in a range of 20 photos, rejecting 3 publishes the other 17, whether rated, favorited, or untouched. Copy each keeper into the appropriate flat yearly folder with an adjacent XMP sidecar for ratings and favorites. Retry an interrupted publish using the same confirmed decisions. Other pending items stay in the inbox. Later removal of a source file has no effect on a published keeper.
 - **Prevent rejected items from returning.** Record the original file’s SHA-256 and source references in JSON before removing the triage copy. The same bytes are skipped even under a different filename or from another source. Keep a compact visual fingerprint for rejected photos so likely recompressions can be flagged. A flagged item waits for your decision before publishing. Video matching starts with exact hashes and manual review. Restoring a rejection is explicit and requires an available source copy.
 
 **Rejection is available only in the inbox.** Once a keeper is published, the reviewer manages its yearly copy in the file manager. Retain a durable publication record keyed by the original file’s SHA-256 independently of the yearly folder. A manual deletion leaves that record in place. Subsequent scans and publish retries skip completed items even when the yearly copy is missing, including when identical bytes arrive from another source.
@@ -29,7 +45,10 @@ Suppose September has already been published. A later scan finds four genuinely 
 
 ## Build, migrate, and verify
 
+The first inbox milestone is implemented on `pt2`: recursive scanning, verified local staging, content-based deduplication, Day Grid, and saved selection. Day-heading range selection and resumable reviews are also implemented. One saved review retains its membership and position across restarts. Returning to the inbox pauses it. Large preview now saves ratings, favorites, and rejection marks as a reversible JSON draft. **Abort review** discards that draft and keeps every item pending. **Finish and publish**, including permanent rejection history and XMP output, is the next milestone.
+
 - Reuse the current scanner, year assignment, stable hashing, and atomic file-write code where applicable. Use one local writer and a small pending-operation journal. Verify copies before finalizing them, resolve filename collisions deterministically, and record rejections before unlinking files.
 - Test arrivals both during an open September review and after September has been published. Restart during review and during publish. Verify that the original selection survives, October can publish first, and late September arrivals stay pending for their own pass. Pilot on a disposable batch with JPEGs, MP4s, an MPEG clip, and a received image missing its date. Verify XMP ratings and favorites, original bytes, both filesystem timestamps, renamed rejections, and filename collisions.
+- Test rollback across a restart. Start with a previously rated item, change its stars, toggle a favorite, mark a rejection, pause, restart, and abort. Verify the pre-review metadata, staged files, and permanent history. Repeat and finish to verify the decisions are committed once.
 - Exercise both deletion cases. Delete a source after publication and verify that the yearly copy stays. For a second published file, manually delete its yearly copy, reintroduce identical bytes under a different name, then rescan and publish another item. Verify that the deleted copy stays absent and the file stays out of the inbox.
 - Before cutover, finish or reconcile active Immich reviews. Dry-run migration from the published archive, XMP sidecars, and existing JSON hash history. Carry forward rejected hashes, including older hashes linked to the same item, and seed visual fingerprints where an old rejected image is still available. Confirm keeper counts, ratings, and favorites before switching over. The pilot leaves the existing archive and review state available for rollback.

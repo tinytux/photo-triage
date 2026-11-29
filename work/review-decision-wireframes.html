@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Photo Triage · Review decisions</title>
+<style>
+:root{color-scheme:light;--ink:#20352b;--green:#245844;--muted:#516159;--paper:#fafaf5;--line:#c1cbc0;--reject:#883e32}
+*{box-sizing:border-box}body{margin:0;background:#eaece5;color:var(--ink);font:16px/1.45 Inter,system-ui,sans-serif}
+main{max-width:1270px;margin:auto;padding:24px clamp(12px,4vw,48px) 48px}
+h1,h2{font:normal clamp(1.7rem,3.6vw,2.65rem)/1.15 Georgia,serif;letter-spacing:-.03em;margin:0}
+h3,p{margin:0}h3{font-size:1rem}.row,nav,.decision,.top,.summary,.foot{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+nav{margin:.9rem 0 .5rem}.note,.foot,small{color:var(--muted)}.note{margin-bottom:1rem}
+button,select{color:inherit;font:inherit;background:white;border:1px solid #96a89b;border-radius:5px;padding:.42em .7em}
+button{cursor:pointer}button:disabled{opacity:.45;cursor:default}button:focus-visible,select:focus-visible{outline:3px solid #bd7238;outline-offset:2px}
+nav [aria-pressed=true],.primary{background:var(--green);color:white}.app{border:1px solid #a9b7a9;border-radius:8px;overflow:hidden;background:var(--paper)}
+.brand{padding:9px 20px;background:#293c32;color:white;font-size:.92rem}.brand span{margin-left:16px;color:#d1dfd4}
+.pad{padding:clamp(12px,2.4vw,25px)}.top,.foot{justify-content:space-between}.summary{margin:10px 0 18px;border-bottom:1px solid var(--line);padding-bottom:12px}.summary strong{color:var(--green)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(210px,100%),1fr));gap:.65rem}.group+.group{margin-top:16px}.group h3{margin-bottom:6px}
+.card,.panel{min-width:0;border:1px solid var(--line);border-radius:6px;background:white;overflow:hidden}.card.current,.thumb[aria-current=true]{outline:2px solid var(--green)}
+.card-body{padding:8px}.decision{font-size:.85rem;margin-top:6px}.decision .reject[aria-pressed=true]{background:#f3ddd7;border-color:var(--reject);color:var(--reject)}
+.favorite[aria-pressed=true]{background:#f5edce;color:#674a10;border-color:#a38948}
+select{max-width:100%}.tag{font-size:.78rem;color:var(--muted)}.tag.rejected{color:var(--reject);font-weight:700}
+.scene{width:100%;aspect-ratio:2.3;overflow:hidden;position:relative;background:radial-gradient(circle at var(--sun,24%) 24%, #fff2d2 0 5%,transparent 5.4%),linear-gradient(175deg,var(--sky),#faf0d6);isolation:isolate}
+.scene::before,.scene::after{position:absolute;content:"";inset:0;z-index:-1}.scene::before{background:var(--hill);clip-path:polygon(0 75%,17% 42%,34% 67%,54% 29%,67% 53%,84% 36%,100% 69%,100% 100%,0 100%)}
+.scene::after{background:var(--water);clip-path:polygon(0 70%,28% 65%,60% 74%,83% 67%,100% 68%,100% 100%,0 100%)}
+.lake{--sky:#b6cdd4;--hill:#829e9d;--water:#648d9a}.town{--sky:#e4cbbe;--hill:#b69584;--water:#8c8070}
+.town::before{clip-path:polygon(0 64%,12% 64%,12% 42%,25% 42%,25% 60%,51% 60%,51% 35%,70% 35%,70% 51%,90% 51%,90% 63%,100% 63%,100% 100%,0 100%)}
+.wood{--sky:#dbe0c9;--hill:#8caa88;--water:#66816c}.wood::before{clip-path:polygon(0 77%,17% 31%,29% 61%,45% 23%,63% 67%,82% 32%,100% 72%,100% 100%,0 100%)}
+.flag{position:absolute;bottom:5px;left:5px;color:white;background:#293c32e6;font-size:.74rem;padding:2px 5px;border-radius:3px}
+.panel .scene{aspect-ratio:2.7}.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}.pair .scene{aspect-ratio:1.95}
+.panel .card-body{padding:12px}.film{display:flex;gap:7px;overflow-x:auto;padding:5px 3px;margin:6px 0}
+.thumb{flex:0 0 96px;min-width:0;padding:3px;text-align:left;font-size:.76rem}.thumb .scene{aspect-ratio:1.75}.thumb span.tag{display:block}
+.thumb[aria-disabled=true]{border-style:dashed}.foot{margin-top:10px;font-size:.86rem}.group .scene-button{display:block;width:100%;border:0;padding:0;border-radius:0}
+.panel-head{margin-bottom:6px}.controls{margin-top:10px}.panel .decision{font-size:1rem}
+@media(max-width:650px){.grid{grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr))}.pair{grid-template-columns:1fr}.pair .scene{aspect-ratio:3.5}.decision{gap:4px}.decision button,.decision select{padding:.35em}.thumb{flex-basis:80px}}
+</style>
+</head>
+<body>
+<main><h1>Decisions in a saved review</h1>
+<nav aria-label="Wireframe variants"></nav><p class="note" id="note"></p>
+<article class="app"><div class="brand"><strong>Photo Triage</strong><span>Day Grid</span></div>
+<div class="pad" id="app"></div></article>
+<div class="foot"><span id="storage">Sample decisions are saved in this browser.</span><button id="reset">Reset this variant</button></div>
+</main>
+<script>
+const variants={
+ grid:['Tile controls','Make decisions directly beneath each thumbnail. Neighboring shots stay visible.'],
+ focus:['Large preview','Pick a thumbnail from the filmstrip, inspect it at a larger size, then move to the next item.'],
+ pair:['Side-by-side','Keep a reference on the left. Choose a candidate from the strip to compare on the right. Each side has its own decisions.']
+};
+const groups=['18 September','3 October','11 October'];
+const media=['lake','lake','lake','town','wood','wood','lake','town','town','wood','lake'].map((scene,i)=>({
+ id:i,scene,day:i<4?0:i<8?1:2,time:['09:14','09:15','09:17','16:42','10:08','10:09','11:30','16:42','14:03','14:15','14:20'][i],
+ video:i===3||i===7,name:(i===3||i===7?'VID_':'IMG_')+String(301+i).padStart(4,'0')+(i===3||i===7?'.mp4':'.jpg')
+}));
+const seed=()=>({selected:0,reference:0,candidate:1,paused:false,decisions:media.map(()=>({rejected:false,favorite:false,rating:0}))});
+const prefix='pt-decision-study-1-';
+const states={};
+for(const k in variants){try{states[k]=JSON.parse(localStorage.getItem(prefix+k))||seed()}catch{states[k]=seed()}}
+let mode=Object.hasOwn(variants,location.hash.slice(1))?location.hash.slice(1):'focus';
+const app=document.querySelector('#app');
+function scene(m){
+ return '<div class="scene '+m.scene+'" style="--sun:'+(19+(m.id%3)*12)+'%">'+(m.video?'<span class="flag">▶ Video still</span>':'')+'</div>';
+}
+function status(id){
+ const d=states[mode].decisions[id];
+ const text=[d.rejected?'Rejected':'Keep',d.favorite?'♥':'',d.rating?d.rating+'★':''].filter(Boolean).join(' · ');
+ return '<span class="tag '+(d.rejected?'rejected':'')+'">'+text+'</span>';
+}
+function decisions(m){
+ const d=states[mode].decisions[m.id];
+ const options=['Unrated','1 star','2 stars','3 stars','4 stars','5 stars'].map((v,i)=>'<option value="'+i+'" '+(i===d.rating?'selected':'')+'>'+v+'</option>').join('');
+ return '<div class="decision" role="group" aria-label="Decisions for '+m.name+'">'+
+ '<button class="reject" data-action="reject" data-id="'+m.id+'" aria-pressed="'+d.rejected+'">'+(d.rejected?'Undo reject':'Reject')+'</button>'+
+ '<button class="favorite" data-action="favorite" data-id="'+m.id+'" aria-pressed="'+d.favorite+'">'+(d.favorite?'♥':'♡')+' Favorite</button>'+
+ '<select aria-label="Rating for '+m.name+'" data-action="rate" data-id="'+m.id+'">'+options+'</select></div>';
+}
+function panel(id,title){
+ const m=media[id];return '<div class="panel"><div class="card-body panel-head"><strong>'+title+'</strong> · '+m.name+'</div>'+scene(m)+
+ '<div class="card-body"><small>'+groups[m.day]+' · '+m.time+'</small> '+status(id)+decisions(m)+'</div></div>';
+}
+function strip(active){
+ const s=states[mode];
+ return '<div class="film" aria-label="Select a thumbnail">'+media.map(m=>{
+ const ref=mode==='pair'&&m.id===s.reference;
+ return '<button class="thumb" data-action="choose" data-id="'+m.id+'" aria-current="'+(active===m.id)+'" '+(ref?'disabled':'')+
+ ' aria-label="'+m.name+(ref?' · Reference':'')+'">'+scene(m)+m.name+status(m.id)+'</button>';
+ }).join('')+'</div>';
+}
+function render(focus){
+ const s=states[mode], n=s.decisions.filter(d=>d.rejected).length;
+ document.querySelector('nav').innerHTML=Object.entries(variants).map(([k,v])=>'<button data-mode="'+k+'" aria-pressed="'+(mode===k)+'">'+v[0]+'</button>').join('');
+ document.querySelector('#note').textContent=variants[mode][1];
+ let html='<div class="top"><div><h2>'+(s.paused?'Review inbox':'18 Sep – 11 Oct 2026')+'</h2><small>Saved review · 9 photos and 2 videos</small></div>'+
+ '<button class="primary" data-action="pause">'+(s.paused?'Resume review':'Pause review')+'</button></div>'+
+ '<div class="summary" aria-live="polite"><strong>'+ (11-n)+' to keep · '+n+' rejected</strong></div>';
+ if(s.paused){html+='<p>Resume to return to '+media[s.selected].name+' with your decisions saved.</p>'}
+ else if(mode==='grid'){
+ for(let day=0;day<groups.length;day++){
+ html+='<section class="group"><h3>'+groups[day]+'</h3><div class="grid">';
+ for(const m of media.filter(m=>m.day===day)){
+ html+='<div class="card '+(s.selected===m.id?'current':'')+'"><button class="scene-button" data-action="choose" data-id="'+m.id+'" aria-label="Select '+m.name+'">'+scene(m)+'</button>'+
+ '<div class="card-body"><strong>'+m.name+'</strong> '+status(m.id)+decisions(m)+'</div></div>';
+ }
+ html+='</div></section>';
+ }
+ }else if(mode==='focus'){
+ html+=panel(s.selected,'Item '+(s.selected+1)+' of 11')+'<div class="controls row">'+
+ '<button data-action="prev" '+(!s.selected?'disabled':'')+'>← Previous</button><button data-action="next" '+(s.selected===10?'disabled':'')+'>Next →</button></div>'+strip(s.selected);
+ }else{
+ html+='<div class="pair">'+panel(s.reference,'Reference')+panel(s.candidate,'Candidate')+'</div><div class="row controls">'+
+ '<button data-action="pin">Use candidate as reference</button></div>'+strip(s.candidate);
+ }
+ app.innerHTML=html;
+ try{localStorage.setItem(prefix+mode,JSON.stringify(s))}catch{document.querySelector('#storage').textContent='Decisions last for this visit. Browser storage is unavailable.'}
+ if(focus){const element=document.querySelector(focus);if(element&&!element.disabled) element.focus({preventScroll:true})}
+ const active=app.querySelector('.thumb[aria-current=true]');
+ if(active){
+   const film=active.parentElement;
+   const delta=active.getBoundingClientRect().left-film.getBoundingClientRect().left;
+   if(delta<0)film.scrollLeft+=delta;
+   else if(delta+active.offsetWidth>film.clientWidth)film.scrollLeft+=delta+active.offsetWidth-film.clientWidth;
+ }
+}
+function decide(action,id,value){
+ const s=states[mode],d=s.decisions[id];s.selected=id;
+ if(action==='rate')d.rating=Number(value);
+ if(action==='reject')d.rejected=!d.rejected;
+ if(action==='favorite')d.favorite=!d.favorite;
+ render('[data-action="'+action+'"][data-id="'+id+'"]');
+}
+document.addEventListener('change',e=>{if(e.target.dataset.action==='rate')decide('rate',Number(e.target.dataset.id),e.target.value)});
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.mode){mode=b.dataset.mode;location.hash=mode;render('[data-mode="'+mode+'"]');return}
+ if(b.id==='reset'){states[mode]=seed();render('#reset');return}
+ const s=states[mode],action=b.dataset.action,id=Number(b.dataset.id);
+ if(action==='reject'||action==='favorite'){decide(action,id);return}
+ if(action==='pause')s.paused=!s.paused;
+ if(action==='choose'){s.selected=id;if(mode==='pair')s.candidate=id}
+ if(action==='prev')s.selected--;
+ if(action==='next')s.selected++;
+ if(action==='pin'){const old=s.reference;s.reference=s.candidate;s.candidate=old;s.selected=s.reference}
+ render('[data-action="'+action+'"]'+(Number.isInteger(id)?'[data-id="'+id+'"]':''));
+});
+window.addEventListener('hashchange',()=>{const k=location.hash.slice(1);if(Object.hasOwn(variants,k)&&mode!==k){mode=k;render()}});
+render();
+</script></body></html>

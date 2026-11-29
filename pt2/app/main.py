@@ -1,23 +1,138 @@
+import json
+import mimetypes
+import os
+from contextlib import asynccontextmanager
+from datetime import date
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Path as PathParam
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, PositiveInt, StrictBool
+
+from .inbox import Inbox, ReviewConflict
+from .media import review_rendition
 
 FRONTEND_DIRECTORY = Path(__file__).resolve().parents[1] / "dist"
+Digest = Annotated[str, PathParam(pattern=r"^[0-9a-f]{64}$")]
 
 
 class HealthStatus(BaseModel):
     status: Literal["ok"] = "ok"
 
 
-def create_app(frontend_directory: Path = FRONTEND_DIRECTORY) -> FastAPI:
-    app = FastAPI(title="Photo Triage v2", docs_url=None, redoc_url=None)
+class ReviewRange(BaseModel):
+    first: date
+    last: date
+    count: PositiveInt
+
+
+class Rejection(BaseModel, extra="forbid"):
+    rejected: StrictBool
+
+
+class Favorite(BaseModel, extra="forbid"):
+    favorite: StrictBool
+
+
+class Rating(BaseModel, extra="forbid"):
+    rating: Annotated[int, Field(strict=True, ge=0, le=5)]  # Zero clears the rating.
+
+
+def create_app(frontend_directory: Path = FRONTEND_DIRECTORY, *, state: Path | None = None,
+               sources: list[Path] | None = None) -> FastAPI:
+    if sources is None:
+        configured = json.loads(os.environ.get("PT2_SOURCES", '["/sources/phone", "/sources/received"]'))
+        if not isinstance(configured, list) or not all(isinstance(p, str) and Path(p).is_absolute() for p in configured):
+            raise ValueError("PT2_SOURCES must be a JSON list of absolute input directories")
+        sources = [Path(p) for p in configured]
+    inbox = Inbox(state or Path(os.environ.get("PT2_STATE", "/data")), sources)
+
+    @asynccontextmanager
+    async def lifespan(app):
+        inbox.open()
+        try:
+            yield
+        finally:
+            inbox.close()
+
+    app = FastAPI(title="Photo Triage v2", docs_url=None, redoc_url=None, lifespan=lifespan)
+
+    @app.exception_handler(ReviewConflict)
+    async def review_conflict(request, exc):
+        return JSONResponse(status_code=409, content={"detail": str(exc)})
+
+    @app.post("/api/reviews")
+    def start_review(selection: ReviewRange):
+        if selection.last < selection.first:
+            raise HTTPException(422, "The end day must follow or equal the start day.")
+        return inbox.start_review(selection.first.isoformat(), selection.last.isoformat(), selection.count)
+
+    @app.put("/api/reviews/{review_id}/view/{view}")
+    def review_view(review_id: str, view: Literal["inbox", "review"]):
+        return inbox.update_review(review_id, view=view)
+
+    @app.put("/api/reviews/{review_id}/selection/{digest}")
+    def review_selection(review_id: str, digest: Digest):
+        return inbox.update_review(review_id, selected=digest)
+
+    @app.patch("/api/reviews/{review_id}/items/{digest}")
+    def decide(review_id: str, digest: Digest, change: Rejection | Favorite | Rating):
+        return inbox.decide(review_id, digest, change.model_dump())
+
+    @app.get("/api/reviews/{review_id}/items/{digest}/media")
+    def review_media(review_id: str, digest: Digest, compatible: bool = False):
+        original, kind = inbox.review_original(review_id, digest)
+        if not original.is_file():
+            raise HTTPException(404, "Staged media unavailable")
+        if kind == "video" and not compatible:
+            path = original
+            mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+        else:
+            try:
+                path = review_rendition(original, kind)
+            except ValueError as exc:
+                raise HTTPException(422, str(exc)) from exc
+            mime = "image/jpeg" if kind == "photo" else "video/webm"
+        return FileResponse(path, media_type=mime, headers={
+            "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; sandbox",
+        })
+
+    @app.delete("/api/reviews/{review_id}", status_code=204)
+    def end_review(review_id: str):
+        inbox.end_review(review_id)
 
     @app.get("/healthz")
     def health() -> HealthStatus:
         return HealthStatus()
+
+    @app.get("/api/inbox")
+    def items():
+        return inbox.snapshot()
+
+    @app.get("/api/scan")
+    def scan_status():
+        return inbox.scan_status()
+
+    @app.post("/api/scan", status_code=202)
+    def scan():
+        inbox.start_scan()
+        return inbox.scan_status()
+
+    @app.put("/api/inbox/{digest}/selection", status_code=204)
+    def select(digest: Digest):
+        try:
+            inbox.select(digest)
+        except KeyError:
+            raise HTTPException(404, "Unknown inbox item")
+
+    @app.get("/api/inbox/{digest}/preview")
+    def preview(digest: Digest):
+        path = inbox.items / digest / "preview.jpg"
+        if not path.is_file():
+            raise HTTPException(404, "Preview unavailable")
+        return FileResponse(path, media_type="image/jpeg")
 
     app.mount("/", StaticFiles(directory=frontend_directory, html=True), name="frontend")
     return app

@@ -15,6 +15,8 @@ FROM ${UV_IMAGE} AS uv
 
 FROM ${PYTHON_IMAGE} AS python-base
 WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg libimage-exiftool-perl \
+    && rm -rf /var/lib/apt/lists/*
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     UV_PROJECT_ENVIRONMENT=/opt/venv \
@@ -47,6 +49,8 @@ USER 10001:10001
 CMD ["sh", "-ec", "python -m unittest discover -s tests -v && npm --prefix frontend run typecheck && npm --prefix frontend run test:e2e"]
 
 FROM python-base AS runtime
+RUN install -d -o 10001 -g 10001 /data
+ENV PT2_STATE=/data
 COPY --from=dependencies /opt/venv /opt/venv
 COPY --from=frontend /frontend/dist ./dist
 COPY app/ ./app/

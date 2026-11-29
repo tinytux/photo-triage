@@ -4,16 +4,36 @@ Review a photo archive one year at a time in [Immich](https://immich.app/), eith
 
 ## Photo Triage v2
 
-The dedicated web app foundation is in `pt2/`. With Docker Engine and Docker Compose installed, run these commands from the repository root.
+The v2 app opens a local Day Grid of pending photos and videos. After PhotoSync finishes, start the app to scan both inputs recursively. Click a tile to save your place. Use **Scan again** after another transfer while the app is running.
+
+Select a day heading to review that day. Select a second heading to include the days between them, then choose **Start review** with the displayed item count. In **Large preview**, navigate with the filmstrip or **Previous** and **Next**. Mark or undo a rejection, set or clear stars, and toggle a favorite. Every edit saves immediately in the local review draft. Untouched items count as keepers. **Pause review** and **Resume review** let you switch views. A restart restores your last view and selection. Later arrivals appear in the inbox and can be reviewed in a later session. **Abort review** discards all edits in this review, including changes made before a pause. All items remain pending. Copying keepers to yearly folders and writing XMP sidecars are planned for **Finish and publish**.
+
+For a first run with empty inputs and a persistent Docker volume, run these commands from the repository root:
 
 ```sh
 docker compose -f pt2/compose.yaml up --build --wait
 docker compose -f pt2/compose.yaml run --build --rm checks
 ```
 
-Open [localhost:8082](http://127.0.0.1:8082/) for the starter page. Set `PT2_PORT` before starting if you need another host port. The first build downloads the locked dependencies. For later offline starts with the local image already built, use `docker compose -f pt2/compose.yaml up --no-build --pull never --wait`. Stop v2 with `docker compose -f pt2/compose.yaml down`.
+Open [localhost:8082](http://127.0.0.1:8082/). Set `PT2_PORT` to choose another host port.
 
-See the [v2 architecture overview](docs/architecture.md). The rest of this README describes the existing Immich-based application.
+To use your own folders, create a local `pt2/.env` with absolute host paths. For example:
+
+```dotenv
+PT2_PHONE_DIR=/mnt/phone-uploads
+PT2_RECEIVED_DIR=/home/example/Pictures/received
+PT2_DATA_DIR=/home/example/Pictures/triage-inbox
+PT2_USER=1000:1000
+PT2_TIMEZONE=UTC
+```
+
+Create the state folder first. Use the numeric user and group from `id -u` and `id -g`. That user needs read access to the inputs and write access to the state directory. Keep the state directory separate from both inputs and the yearly keep folders. Keep using the same state directory across runs. The two inputs are mounted read-only. You can omit either input to use an empty folder for it.
+
+The configured bind directories must exist for Docker to start. For a removable or intermittent share, bind a stable parent to `PT2_PHONE_DIR` and set `PT2_SOURCES='["/sources/phone/uploads", "/sources/received"]'` in `pt2/.env`, substituting the share’s relative path for `uploads`. The scanner reports an inaccessible input and the grid still opens staged media. An unmounted share that presents an empty directory scans as empty. If a host remount is invisible inside a running container, recreate the app after reconnecting with `docker compose -f pt2/compose.yaml up -d --force-recreate app`.
+
+Use `docker compose -f pt2/compose.yaml up --build --wait` after configuration changes. Subsequent offline starts can use `docker compose -f pt2/compose.yaml up --no-build --pull never --wait`. Stop v2 with `docker compose -f pt2/compose.yaml down`. The app, ExifTool, and FFmpeg run inside Docker.
+
+See the [v2 architecture and state layout](docs/architecture.md). The rest of this README describes the existing Immich-based application.
 
 ## What you can do
 

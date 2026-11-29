@@ -6,6 +6,24 @@ services:
     build:
       context: .
       target: runtime
+    user: "${PT2_USER:-10001:10001}"
+    environment:
+      PT2_SOURCES: ${PT2_SOURCES:-["/sources/phone", "/sources/received"]}
+      TZ: ${PT2_TIMEZONE:-UTC}
+    volumes:
+      - "${PT2_DATA_DIR:-inbox}:/data"
+      - type: bind
+        source: ${PT2_PHONE_DIR:-./empty-input}
+        target: /sources/phone
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${PT2_RECEIVED_DIR:-./empty-input}
+        target: /sources/received
+        read_only: true
+        bind:
+          create_host_path: false
     ports:
       - "127.0.0.1:${PT2_PORT:-8082}:8000"
     healthcheck:
@@ -21,3 +39,6 @@ services:
       target: checks
     init: true
     shm_size: 256m
+
+volumes:
+  inbox:
