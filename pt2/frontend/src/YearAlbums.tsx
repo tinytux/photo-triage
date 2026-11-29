@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { FavoriteRating, type MetadataChange } from "./FavoriteRating";
 import { shortcutHint, usePreviewKeys } from "./previewKeys";
+import { moveToTrash } from "./Trash";
 import { Media } from "./Media";
 
 type Asset = { name: string; version: string; kind: "photo" | "video" };
@@ -27,6 +28,7 @@ export function YearAlbums() {
   const [data, setData] = useState<Gallery | null>(null);
   const [selected, setSelected] = useState("");
   const [refresh, setRefresh] = useState(0);
+  const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -77,6 +79,25 @@ export function YearAlbums() {
       setSaving(false);
     }
   }
+  async function remove() {
+    if (!data || !item || saving || loading) return;
+    if (!window.confirm(`Move ${data.year}/${item.name} to local Trash? You can restore it later.
+
+The original stays in the input folder.`)) return;
+    setSaving(true);
+    setNotice("");
+    setError("");
+    try {
+      await moveToTrash(data.year, item.name, item.version);
+      setSelected("");
+      setNotice(`Moved ${data.year}/${item.name} to Trash.`);
+      setRefresh(n => n + 1);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not move the item to Trash.");
+    } finally {
+      setSaving(false);
+    }
+  }
   usePreviewKeys(!!item, saving || loading, error, key => {
     if (!data || !item) return;
     if (key === "ArrowLeft" || key === "ArrowRight") {
@@ -84,10 +105,11 @@ export function YearAlbums() {
       if (next) setSelected(next.version);
     } else if (key === " ") void edit({ favorite: !item.favorite });
     else void edit({ rating: Number(key) });
-  });
+  }, remove);
   return <main className="albums">
     <div className="heading"><h1>Accepted years</h1>
       <button className="secondary" disabled={saving || loading} onClick={() => setRefresh(n => n + 1)}>Refresh</button></div>
+    {notice && <p role="status">{notice} <a href="#trash">Open Trash</a></p>}
     {error && <p className="notice" role="alert">{error}</p>}
     {!data && !error && <p role="status">Opening yearly folders…</p>}
     {data && <>
@@ -115,8 +137,9 @@ export function YearAlbums() {
           <div className="decision-controls album-metadata" role="group" aria-label="Accepted item metadata">
             <FavoriteRating favorite={!!item.favorite} rating={item.rating ?? 0}
               saving={saving || loading || !!item.metadata_error} decide={edit} />
+            <button className="secondary trash-action" aria-keyshortcuts="Delete" disabled={saving || loading} onClick={remove}>Move to trash</button>
           </div>
-          <p className="film-mark">{shortcutHint}</p>
+          <p className="film-mark">{shortcutHint} · Del Move to trash</p>
           <p>Modified {new Date(item.modified).toLocaleString()}</p>
         </div>}
         <div className="grid">{data.items.map(asset =>

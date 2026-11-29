@@ -41,6 +41,14 @@ The **Year albums** gallery reads the configured archive through `GET /api/album
 
 The gallery saves an explicit rating or favorite through `PATCH /api/albums/{year}/metadata`, checking the selected media version and serializing the edit with publication. It merges the changed XMP property into the sidecar and installs the update by atomic rename. An asset with a shared legacy stem sidecar receives its own appended sidecar on edit. Large preview uses the same keyboard shortcuts and saves changes to its review draft.
 
+### Archive trash and recovery
+
+`app/trash.py` stores one inspectable JSON journal per removal under `/data/trash/`. It records the archive identity, year, original filename, media SHA-256, Modified time, companion files, and operation status. Scans load these hashes alongside publication history, including after restore. This also protects keepers from years created before v2. An identical pending inbox copy is retired. If it belongs to an active unfinalized review, finish or abort that review first.
+
+The archive holds the bytes under `.pt2-trash/<removal-id>/` on the same filesystem as the year folder. The confirmed move creates durable hard links before unlinking originals. A shared legacy XMP is snapshotted for the removed asset and remains available to its sibling. Restore verifies the media hash and installs the media and metadata without overwriting existing files. A collision uses a hash-suffixed filename. Both operations are journaled. After a restart, **Trash** offers **Resume move** or **Resume restore** for interrupted operations. A completed restore retains its journal, so retrying it respects later manual deletions.
+
+**Empty trash** submits the removal IDs shown in the confirmation count. Under the inbox lock, each eligible entry goes from `trashed` to `purging` before its private files are removed, then to `purged` after directory cleanup. Repeating the operation completes interrupted cleanup. The JSON journal retains the content hash for future scans. Completed removals disappear from the Trash view.
+
 ## Where to change what
 
 | Area | Location |

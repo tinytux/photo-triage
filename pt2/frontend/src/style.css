@@ -92,3 +92,10 @@ header a[aria-current] { color:white;text-decoration:underline;text-underline-of
 .album-detail h3 { margin:0;overflow-wrap:anywhere }
 
 .album-metadata { margin-top:.75rem }
+
+.trash-action { color:#783727;margin-inline-start:auto }
+.trash-actions { display:flex; flex-wrap:wrap; gap:.5rem }
+.trash-list { list-style:none;padding:0 }
+.trash-list li { display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.85rem 0;border-bottom:1px solid #c4c9c0 }
+.trash-list li div { min-width:0;overflow-wrap:anywhere }
+.trash-list small { display:block }

@@ -30,6 +30,10 @@ class ReviewRange(BaseModel):
     count: PositiveInt
 
 
+class EmptyTrash(BaseModel):
+    items: list[Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]]
+
+
 class PublishConfirmation(BaseModel):
     token: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 
@@ -138,10 +142,7 @@ def create_app(frontend_directory: Path = FRONTEND_DIRECTORY, *, state: Path | N
         try:
             with inbox.mutex:
                 path = albums.find_media(inbox.archive_root(), year, name)
-                job = (inbox.review or {}).get("publication")
-                if job and any(entry.get("path") == f"{year}/{name}" and entry["id"] not in inbox.finalized
-                               for entry in job["entries"]):
-                    raise ReviewConflict("Finish the interrupted publication before editing this item.")
+                inbox.check_archive_edit(year, name)
                 return album_metadata.update(path, v, change.model_dump())
         except FileNotFoundError as exc:
             raise HTTPException(404, "This archive item is unavailable.") from exc
@@ -149,6 +150,38 @@ def create_app(frontend_directory: Path = FRONTEND_DIRECTORY, *, state: Path | N
             raise ReviewConflict(str(exc)) from exc
         except OSError as exc:
             raise HTTPException(503, "Could not save the XMP sidecar.") from exc
+
+    @app.get("/api/trash")
+    def trash_items():
+        with inbox.mutex:
+            entries = sorted(inbox.trash.entries.values(), key=lambda r: r["removed"], reverse=True)
+            return [dict(id=r["id"], year=r["year"], name=r["name"], status=r["status"], removed=r["removed"])
+                    for r in entries if r["status"] not in ("restored", "purged")]
+
+    @app.post("/api/trash/empty")
+    def empty_trash(selection: EmptyTrash):
+        try:
+            with inbox.mutex:
+                return {"removed": inbox.trash.empty(inbox.archive_root(), selection.items)}
+        except (OSError, ValueError) as exc:
+            raise ReviewConflict(str(exc)) from exc
+
+    @app.post("/api/albums/{year}/trash")
+    def move_to_trash(year: Annotated[str, PathParam(pattern=r"^[0-9]{4}$")], name: str,
+                      v: Annotated[str, Query(pattern=r"^[0-9a-f]{64}$")]):
+        try:
+            record = inbox.remove_archive_item(year, name, v)
+            return {"id": record["id"], "status": record["status"]}
+        except (OSError, ValueError) as exc:
+            raise ReviewConflict(str(exc)) from exc
+
+    @app.post("/api/trash/{token}/restore")
+    def restore_from_trash(token: Digest):
+        try:
+            record = inbox.restore_archive_item(token)
+            return {"year": record["year"], "name": record["target"]}
+        except (OSError, ValueError) as exc:
+            raise ReviewConflict(str(exc)) from exc
 
     @app.get("/api/albums/{year}/media")
     def album_media(year: Annotated[str, PathParam(pattern=r"^[0-9]{4}$")], name: str,

@@ -9,7 +9,7 @@ test("year albums browse legacy media and reflect manual archive changes", async
   const name = "Summer #1.jpg";
   const path = dir + "/" + name;
   for (const file of [path, dir + "/Walk.mp4"]) {
-    execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "color=c=blue:s=64x48",
+    execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "color=c=coral:s=64x48",
       "-frames:v", "1", "-threads", "1", file]);
   }
   writeFileSync(dir + "/Summer #1.xmp", '<x:xmpmeta xmlns:x="adobe:ns:meta/" ' +
@@ -55,10 +55,44 @@ test("year albums browse legacy media and reflect manual archive changes", async
   await expect(page.locator("video")).toHaveJSProperty("videoWidth", 64);
   expect(readdirSync(dir)).toEqual(names);
   expect(statSync(path, { bigint: true }).mtimeNs).toBe(modified);
+  await photo.click();
+  page.once("dialog", dialog => dialog.dismiss());
+  const remove = page.getByRole("button", { name: "Move to trash" });
+  await remove.click();
+  await expect(photo).toBeVisible();
+  page.once("dialog", async dialog => {
+    expect(dialog.message()).toContain("2004/" + name);
+    await dialog.accept();
+  });
+  await page.keyboard.press("Delete");
+  await expect(photo).toHaveCount(0);
+  await page.getByRole("link", { name: "Open Trash" }).click();
+  await expect(page.getByRole("listitem").filter({ hasText: name })).toBeVisible();
+  await page.getByRole("button", { name: "Restore", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText("Restored to 2004/" + name);
+  await expect(page.getByText("Trash is empty.")).toBeVisible();
+  await page.getByRole("link", { name: "Accepted years" }).click();
+  await cover.click();
+  await expect(photo).toBeVisible();
   renameSync(path, path + ".removed");
   await page.getByRole("button", { name: "Refresh" }).click();
   await expect(photo).toHaveCount(0);
   await expect(page.getByRole("button", { name: "2004 · 1 accepted" })).toBeVisible();
+  await page.getByRole("button", { name: /Walk.mp4/ }).click();
+  page.once("dialog", dialog => dialog.accept());
+  await page.keyboard.press("Delete");
+  await page.getByRole("link", { name: "Open Trash" }).click();
+  const empty = page.getByRole("button", { name: "Empty trash" });
+  page.once("dialog", dialog => dialog.dismiss());
+  await empty.click();
+  await expect(page.getByRole("listitem")).toContainText("2004/Walk.mp4");
+  page.once("dialog", async dialog => {
+    expect(dialog.message()).toContain("Permanently delete 1 item");
+    await dialog.accept();
+  });
+  await empty.click();
+  await expect(page.getByText("Trash is empty.")).toBeVisible();
+  await expect(empty).toBeDisabled();
   await page.getByRole("link", { name: "Review inbox" }).click();
   await expect(page.getByRole("link", { name: "Review inbox" })).toHaveAttribute("aria-current", "page");
 });

@@ -10,6 +10,8 @@ Select a day heading to review that day. Select a second heading to include the 
 
 Choose **Accepted years** to browse published photos and videos. The current year opens first. Select a year cover to see its grid, then a thumbnail for a larger preview or video playback. In an open album preview, stars and favorites save immediately to the local XMP sidecar. **Refresh** picks up changes made in the year folders. Older folders work even if they predate v2.
 
+In an accepted item’s preview, press **Del** or choose **Move to trash**, then confirm its year and filename. **Trash → Restore** returns the media and its XMP to that year. If its name is occupied, the restored copy gets a hash suffix. Source folders stay untouched. A later scan skips renamed copies with identical bytes and accepts changed versions into the inbox. After an interruption, open **Trash** to resume the move or restore. **Empty trash** shows how many items will be permanently removed. Confirm to delete their stored media and sidecars. Future scans still skip identical files.
+
 In **Large preview** and an open **Accepted years** preview, press **← / →** for the previous or next item, **Space** to toggle favorite, **1–5** to set stars, and **0** to clear stars. The first and last items are the navigation boundaries. Focused rating menus and video controls retain their normal keyboard actions.
 
 For a first run with empty inputs and a persistent Docker volume, run these commands from the repository root:

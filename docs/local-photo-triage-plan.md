@@ -12,7 +12,7 @@ The dedicated local web app will have **one persistent Review inbox**. Each scan
 | Confirm publication | Chronological grid with Keep/Reject labels and a publication summary | Implemented |
 | Browse accepted years | Year albums with selectable covers and counts | Implemented |
 | Edit accepted metadata | Change stars and favorite in the preview | Implemented |
-| Remove and restore accepted media | Local trash with explicit restore | Planned |
+| Remove and restore accepted media | Local trash with explicit restore | Implemented |
 
 Large preview opens on the saved item. The reviewer can reject or undo rejection, set or clear a 1–5 star rating, and toggle a favorite independently. Every item starts as a keeper. Show the keep and reject counts as decisions are saved. [Decision controls wireframe](../work/review-decision-wireframes.html#focus)
 
@@ -52,11 +52,12 @@ Open **Accepted years** alongside the Review inbox. Start with the current year 
 The review and gallery previews support Left/Right for the previous/next item, Space for favorite, 1–5 for stars, and 0 for unrated.
 
 - **Edit metadata.** Allow setting or clearing 1–5 stars and toggling favorite directly in the gallery. Save each edit immediately to the adjacent XMP sidecar, creating it if needed and preserving unrelated metadata. Keep the media bytes and filesystem Modified time intact.
-- **Move to trash (planned).** Confirm the filename and year. Before moving anything, durably record the removal, the media’s SHA-256, and its original archive path in local JSON. This also covers older assets without a v2 publication receipt. Move the year-folder copy and its sidecar, if present, to local trash. Phone and external input folders remain read-only.
-- **Restore explicitly (planned).** A Restore action in Trash returns the media and sidecar to their year folder and preserves the original Modified time. If the target name is occupied, preserve the existing file. Retain the hash history after restoration so the source stays recognized. Trash and restore must be resumable after interruption, including between moving the media and its sidecar.
+- **Move to trash.** Press **Del** in the accepted-item preview or use its button. Confirm the filename and year. Before moving anything, durably record the removal, the media’s SHA-256, and its original archive path in local JSON. This also covers older assets without a v2 publication receipt. Move the year-folder copy and its sidecar, if present, to local trash. Phone and external input folders remain read-only.
+- **Restore explicitly.** A Restore action in Trash returns the media and sidecar to their year folder and preserves the original Modified time. If the target name is occupied, preserve the existing file. Retain the hash history after restoration so the source stays recognized. Trash and restore must be resumable after interruption, including between moving the media and its sidecar.
+- **Empty trash.** Confirm the displayed count to permanently remove the stored media and XMP. Keep the SHA-256 journal so future scans skip identical files. Items added after confirmation and moves or restores still in progress stay outside that operation. After interruption, choose **Empty trash** again to finish.
 - **Respect removal on every retry and scan.** Publication retries and later imports skip completed hashes. This remains true while an item is in trash and after a manual file-manager deletion of a published keeper. An unseen hash enters normal review, even when the picture looks identical. Only an explicit restore returns a trashed copy to its year folder.
 
-**Implementation order.** Year album browsing and XMP edits are implemented. Local trash and explicit restore are next. Verify with disposable media from both a v2-published year and a pre-v2 folder. Move a keeper to trash, rescan a renamed identical copy and a recompressed version, then restart and restore. The changed version should be the only new inbox item. Verify the restored media, XMP, and Modified time.
+**Implementation order.** Year album browsing, XMP edits, local trash, and explicit restore are implemented on pt2. Verify with disposable media from both a v2-published year and a pre-v2 folder. Move a keeper to trash, rescan a renamed identical copy and a recompressed version, then restart and restore. The changed version should be the only new inbox item. Verify the restored media, XMP, and Modified time.
 
 ## Build, migrate, and verify
 

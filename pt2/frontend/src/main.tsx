@@ -4,6 +4,7 @@ import "./style.css";
 
 import { LargePreview, type Item, type Review } from "./LargePreview";
 
+import { Trash } from "./Trash";
 import { YearAlbums } from "./YearAlbums";
 import { PublicationPreview, type Publication } from "./PublicationPreview";
 
@@ -244,18 +245,21 @@ function PhotoTriage() {
 }
 
 function App() {
-  const [gallery, setGallery] = useState(window.location.hash === "#accepted-years");
+  const [view, setView] = useState(window.location.hash);
+  const gallery = view === "#accepted-years";
+  const trash = view === "#trash";
   useEffect(() => {
-    const navigate = () => setGallery(window.location.hash === "#accepted-years");
+    const navigate = () => setView(window.location.hash);
     window.addEventListener("hashchange", navigate);
     return () => window.removeEventListener("hashchange", navigate);
   }, []);
   return <>
     <header><span>Photo Triage</span><nav aria-label="Main navigation">
-      <a href="#inbox" aria-current={!gallery ? "page" : undefined}>Review inbox</a>
+      <a href="#inbox" aria-current={!gallery && !trash ? "page" : undefined}>Review inbox</a>
       <a href="#accepted-years" aria-current={gallery ? "page" : undefined}>Accepted years</a>
+      <a href="#trash" aria-current={trash ? "page" : undefined}>Trash</a>
     </nav></header>
-    {gallery ? <YearAlbums /> : <PhotoTriage />}
+    {trash ? <Trash /> : gallery ? <YearAlbums /> : <PhotoTriage />}
   </>;
 }
 

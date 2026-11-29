@@ -12,6 +12,7 @@ from threading import Event, Lock, Thread
 from uuid import uuid4
 
 from .media import PHOTOS, VIDEOS, capture_time, make_preview
+from .trash import ArchiveTrash
 from . import publish
 from .publish import atomic_json as write_json, sync_dir as sync_directory
 
@@ -34,6 +35,7 @@ class Inbox:
         self.sources = sources
         self.archive = archive.resolve() if archive else None
         self.history_dir = self.state / "history"
+        self.trash = ArchiveTrash(self.state)
         self.finalized = set()
         self.items = self.state / "items"
         self.staging = self.state / ".pt2-staging"
@@ -56,12 +58,17 @@ class Inbox:
             fcntl.flock(self.writer, fcntl.LOCK_EX | fcntl.LOCK_NB)
             self.history_dir.mkdir(exist_ok=True)
             self.finalized = {p.stem for p in self.history_dir.glob("*.json") if len(p.stem) == 64}
+            self.trash.open()
+            self.finalized.update(r["hash"] for r in self.trash.entries.values())
             self.items.mkdir(exist_ok=True)
             self.staging.mkdir(exist_ok=True)
             for partial in self.staging.glob("item-*"):
                 if partial.is_dir() and not partial.is_symlink():
                     shutil.rmtree(partial)
             sync_directory(self.state)
+            for digest in {r["hash"] for r in self.trash.entries.values()}:
+                if (self.items / digest).is_dir():
+                    shutil.rmtree(self.items / digest)
             for path in self.items.glob("*/item.json"):
                 record = json.loads(path.read_text())
                 if record["id"] not in self.finalized:
@@ -69,6 +76,9 @@ class Inbox:
             selection = self.state / "selection.json"
             if selection.exists():
                 self.selected = json.loads(selection.read_text())["id"]
+                if self.selected in self.finalized:
+                    write_json(selection, {"id": None})
+                    self.selected = None
             review_file = self.state / "review.json"
             if review_file.exists():
                 self.review = json.loads(review_file.read_text())
@@ -143,20 +153,25 @@ class Inbox:
             digest = hashlib.file_digest(source, "sha256").hexdigest()
             if fingerprint(before) != fingerprint(path.lstat()):
                 raise ValueError("changed during scan")
-            if digest in self.finalized:
-                return False
-            folder = self.items / digest
-            known = self.records.get(digest)
-            if known and str(path) in known["sources"]:
-                return False
-            if known:
-                record = {**known, "sources": [*known["sources"], str(path)]}
-                write_json(folder / "item.json", record)
-            else:
-                record = self.stage_new(path, source, before, digest)
+            with self.mutex:
+                if digest in self.finalized:
+                    return False
+                known = self.records.get(digest)
+                if known:
+                    if str(path) not in known["sources"]:
+                        record = {**known, "sources": [*known["sources"], str(path)]}
+                        write_json(self.items / digest / "item.json", record)
+                        self.records[digest] = record
+                    return False
+            record = self.stage_new(path, source, before, digest)
         with self.mutex:
+            # Trash can finalize a legacy asset while this thread stages a duplicate.
+            if digest in self.finalized:
+                shutil.rmtree(self.items / digest)
+                sync_directory(self.items)
+                return False
             self.records[digest] = record
-        return known is None
+        return True
 
     def stage_new(self, path, source, before, digest):
         with tempfile.TemporaryDirectory(prefix="item-", dir=self.staging) as scratch:
@@ -285,6 +300,49 @@ class Inbox:
         if publish.archive_overlaps(self.archive, [self.state, *self.sources]):
             raise ReviewConflict("Use a yearly destination separate from input and state directories.")
         return self.archive
+
+    def check_archive_edit(self, year, name):
+        if self.trash.pending_at(year, name):
+            raise ReviewConflict("Complete the pending operation in Trash before editing this item.")
+        job = (self.review or {}).get("publication")
+        if job and any(entry.get("path") == f"{year}/{name}" and entry["id"] not in self.finalized
+                       for entry in job["entries"]):
+            raise ReviewConflict("Finish the interrupted publication before editing this item.")
+
+    def remove_archive_item(self, year, name, version):
+        with self.mutex:
+            archive = self.archive_root()
+            record = self.trash.entries.get(version)
+            if record:
+                if (year, name) != (record["year"], record["name"]):
+                    raise ReviewConflict("The selected archive item changed.")
+            else:
+                self.check_archive_edit(year, name)
+                record = self.trash.new_record(archive, year, name, version)
+                digest = record["hash"]
+                if self.review and digest in self.review["ids"] and digest not in self.finalized:
+                    raise ReviewConflict("This item is also in your open review. Finish or abort that review first.")
+                _, storage = self.trash.locations(archive, record)
+                if storage.stat().st_dev != record["files"][0]["identity"][0]:
+                    raise ReviewConflict("The year folder and local Trash must share a filesystem.")
+                record = self.trash.save(record)
+                self.finalized.add(digest)
+            self.discard_trashed_stage(record["hash"])
+            return self.trash.move(archive, record)
+
+    def discard_trashed_stage(self, digest):
+        if self.records.pop(digest, None):
+            shutil.rmtree(self.items / digest)
+            sync_directory(self.items)
+        if self.selected == digest:
+            write_json(self.state / "selection.json", {"id": None})
+            self.selected = None
+
+    def restore_archive_item(self, token):
+        with self.mutex:
+            if token not in self.trash.entries:
+                raise FileNotFoundError("Unknown trash item")
+            return self.trash.restore(self.archive_root(), self.trash.entries[token])
 
     def _summary(self, archive):
         stat = archive.stat()
