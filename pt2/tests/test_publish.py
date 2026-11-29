@@ -59,6 +59,39 @@ class PublicationTests(unittest.TestCase):
             self.assertEqual(len(client.get("/api/inbox").json()["items"]), 11)
             self.assertEqual(client.delete(url).status_code, 204)
 
+    def test_undated_year_assignment_survives_restart_and_late_arrival(self):
+        keeper = self.source / "received.jpg"
+        keeper.write_bytes(b"undated photo")
+        (self.source / "discard.mp4").write_bytes(b"undated video")
+        os.utime(keeper, ns=(self.timestamp, self.timestamp))
+        with TestClient(self.app()) as client:
+            self.scan_done(client)
+            review = client.post("/api/reviews", json={"undated": True, "count": 2}).json()
+            reject, keep = review["ids"]
+            url = "/api/reviews/" + review["id"]
+            client.patch(f"{url}/items/{reject}", json={"rejected": True}).raise_for_status()
+            blocked = client.get(url + "/publication").json()
+            self.assertIn(keeper.name, blocked["blocker"])
+            self.assertEqual(client.post(url + "/publication", json={"token": blocked["token"]}).status_code, 409)
+            item_url = f"{url}/items/{keep}"
+            self.assertEqual(client.patch(item_url, json={"year": "20/2"}).status_code, 422)
+            client.patch(item_url, json={"year": "2017"}).raise_for_status()
+        (self.source / "late.jpg").write_bytes(b"new undated photo")
+        with TestClient(self.app()) as client:
+            self.scan_done(client)
+            preview = client.get(url + "/publication").json()
+            self.assertIsNone(preview["blocker"])
+            self.assertEqual([(i["captured"], i["year"]) for i in preview["items"]], [(None, None), (None, "2017")])
+            client.patch(item_url, json={"year": "2018"}).raise_for_status()
+            self.assertEqual(client.post(url + "/publication", json={"token": preview["token"]}).status_code, 409)
+            token = client.get(url + "/publication").json()["token"]
+            client.post(url + "/publication", json={"token": token}).raise_for_status()
+            target = self.archive / "2018" / keeper.name
+            self.assertEqual(target.read_bytes(), keeper.read_bytes())
+            self.assertEqual(target.stat().st_mtime_ns, self.timestamp)
+            self.assertEqual([i["name"] for i in client.get("/api/inbox").json()["items"]
+                              if i["captured"] is None], ["late.jpg"])
+
     def test_confirm_retry_history_xmp_and_collisions(self):
         with TestClient(self.app()) as client:
             review, url = self.begin(client)

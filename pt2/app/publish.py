@@ -99,7 +99,9 @@ def prepare_entries(review, records, archive):
                  "modified_ns": item["modified_ns"],
                  "review": review["id"], "action": "rejected"}
         if not decisions.get("rejected"):
-            year = item["captured"][:4]
+            year = item["captured"][:4] if item["captured"] else decisions.get("year")
+            if not year:
+                raise ValueError(f"Assign a year to {item['name']} or reject it before publishing.")
             if not (len(year) == 4 and year.isascii() and year.isdigit()) or Path(item["name"]).name != item["name"]:
                 raise ValueError("Invalid capture year or filename")
             directory = archive / year

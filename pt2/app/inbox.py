@@ -235,9 +235,11 @@ class Inbox:
                 if (first, last, count) == (self.review["first"], self.review["last"], len(self.review["ids"])):
                     return self.review
                 raise ReviewConflict("An existing review can be resumed from the inbox.")
-            rows = sorted((r for r in self.records.values()
-                           if r["captured"] and first <= r["captured"][:10] <= last),
-                          key=capture_order)
+            if first is None:
+                candidates = (r for r in self.records.values() if r["captured"] is None)
+            else:
+                candidates = (r for r in self.records.values() if r["captured"] and first <= r["captured"][:10] <= last)
+            rows = sorted(candidates, key=capture_order)
             if len(rows) != count:
                 raise ReviewConflict("The inbox changed. Check the new item count and start again.")
             ids = [r["id"] for r in rows]
@@ -258,15 +260,23 @@ class Inbox:
             changes = {"selected": selected} if selected is not None else {"view": view}
             return self._save_review({**self.review, **changes})
 
-    def decide(self, review_id, digest, change):
+    def decide(self, review_id, digest, change, *, advance_on_reject=False):
         with self.mutex:
             self._check_review(review_id, digest)
             if self.review["view"] != "review":
                 raise ReviewConflict("Resume the review before changing an item.")
             # Store only differences from the staged metadata. Abort drops the entire overlay.
             field, value = next(iter(change.items()))
+            if field == "year" and self.records[digest]["captured"] is not None:
+                raise ReviewConflict("This item already has a capture date.")
             decisions = self.review["decisions"].copy()
             item = decisions.get(digest, {}).copy()
+            selected = self.review["selected"]
+            if advance_on_reject and change.get("rejected") and selected == digest and not item.get("rejected"):
+                ids = self.review["ids"]
+                index = ids.index(digest)
+                if index + 1 < len(ids):
+                    selected = ids[index + 1]
             baseline = self.records[digest].get(field, 0 if field == "rating" else False)
             if value == baseline:
                 item.pop(field, None)
@@ -276,7 +286,7 @@ class Inbox:
                 decisions[digest] = item
             else:
                 decisions.pop(digest, None)
-            return self._save_review({**self.review, "decisions": decisions})
+            return self._save_review({**self.review, "decisions": decisions, "selected": selected})
 
     def review_original(self, review_id, digest):
         with self.mutex:
@@ -369,6 +379,8 @@ class Inbox:
                     item = self.records[digest]
                     tile = {key: item[key] for key in ("id", "name", "kind", "captured", "preview")}
                     tile["rejected"] = self.review["decisions"].get(digest, {}).get("rejected", False)
+                    if item["captured"] is None:
+                        tile["year"] = self.review["decisions"].get(digest, {}).get("year")
                     tiles.append(tile)
             return {**data, "review_id": review_id, "items": tiles,
                     "destination": os.getenv("PT2_ARCHIVE_LABEL") or str(archive),

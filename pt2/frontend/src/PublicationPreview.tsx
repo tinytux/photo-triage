@@ -1,6 +1,6 @@
 import type { Item } from "./LargePreview";
 
-type PublicationItem = Pick<Item, "id" | "name" | "kind" | "captured" | "preview"> & { rejected: boolean };
+type PublicationItem = Pick<Item, "id" | "name" | "kind" | "captured" | "preview"> & { rejected: boolean; year?: string | null };
 export type Publication = {
   review_id: string; items: PublicationItem[]; keep: number; reject: number;
   token: string; destination: string; blocker: string | null;
@@ -20,7 +20,8 @@ export function PublicationPreview({ summary, confirmed, saving, publish, back, 
     if (group) group.push(item);
     else days.set(day, [item]);
   }
-  const years = new Set(Array.from(days.keys(), day => day.slice(0, 4)));
+  const years = new Set(summary?.items.filter(item => !item.rejected)
+    .map(item => item.captured?.slice(0, 4) ?? item.year));
   const year = years.size === 1 ? [...years][0] : null;
   const directory = summary?.destination.replace(/\/+$/, "") ?? "";
   const output = year ? directory + "/" + year + "/" : summary?.destination;
@@ -28,7 +29,7 @@ export function PublicationPreview({ summary, confirmed, saving, publish, back, 
   return <div className={confirmed ? "publication-recovery" : "publication-layout"}>
     {!confirmed && <div aria-label="Items in capture order" role="region">
       {Array.from(days, ([day, items]) => <section key={day} className="publication-day">
-        <h2>{dayLabel(day)} <small>Capture order</small></h2>
+        <h2>{dayLabel(day)} {day !== "Undated" && <small>Capture order</small>}</h2>
         <div className="publication-grid">{items.map(item =>
           <figure key={item.id}>
             <div className="frame">
@@ -37,7 +38,8 @@ export function PublicationPreview({ summary, confirmed, saving, publish, back, 
               {item.kind === "video" && <span className="video">▶ Video</span>}
               <span className={"outcome" + (item.rejected ? " rejected" : "")}>{item.rejected ? "× Reject" : "✓ Keep"}</span>
             </div>
-            <figcaption><strong>{item.name}</strong><small>{item.captured?.slice(11, 16) || "Time unknown"}</small></figcaption>
+            <figcaption><strong>{item.name}</strong><small>{item.captured ? item.captured.slice(11, 16) || "Time unknown" :
+              !item.rejected && (item.year ? `Archive · ${item.year}/` : "Needs year")}</small></figcaption>
           </figure>)}</div>
       </section>)}
     </div>}

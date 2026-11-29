@@ -24,10 +24,19 @@ class HealthStatus(BaseModel):
     status: Literal["ok"] = "ok"
 
 
-class ReviewRange(BaseModel):
+class ReviewRange(BaseModel, extra="forbid"):
     first: date
     last: date
     count: PositiveInt
+
+
+class UndatedReview(BaseModel, extra="forbid"):
+    undated: Literal[True]
+    count: PositiveInt
+
+
+class ArchiveYear(BaseModel, extra="forbid"):
+    year: Annotated[str, Field(pattern=r"^[1-9][0-9]{3}$")]
 
 
 class EmptyTrash(BaseModel):
@@ -78,7 +87,9 @@ def create_app(frontend_directory: Path = FRONTEND_DIRECTORY, *, state: Path | N
         return JSONResponse(status_code=409, content={"detail": str(exc)})
 
     @app.post("/api/reviews")
-    def start_review(selection: ReviewRange):
+    def start_review(selection: ReviewRange | UndatedReview):
+        if isinstance(selection, UndatedReview):
+            return inbox.start_review(None, None, selection.count)
         if selection.last < selection.first:
             raise HTTPException(422, "The end day must follow or equal the start day.")
         return inbox.start_review(selection.first.isoformat(), selection.last.isoformat(), selection.count)
@@ -92,8 +103,9 @@ def create_app(frontend_directory: Path = FRONTEND_DIRECTORY, *, state: Path | N
         return inbox.update_review(review_id, selected=digest)
 
     @app.patch("/api/reviews/{review_id}/items/{digest}")
-    def decide(review_id: str, digest: Digest, change: Rejection | Favorite | Rating):
-        return inbox.decide(review_id, digest, change.model_dump())
+    def decide(review_id: str, digest: Digest, change: Rejection | Favorite | Rating | ArchiveYear,
+               advance_on_reject: bool = False):
+        return inbox.decide(review_id, digest, change.model_dump(), advance_on_reject=advance_on_reject)
 
     @app.get("/api/reviews/{review_id}/items/{digest}/media")
     def review_media(review_id: str, digest: Digest, compatible: bool = False):

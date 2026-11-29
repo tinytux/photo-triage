@@ -23,7 +23,7 @@ export function usePreviewKeys(active: boolean, busy: boolean, error: string, ap
         if (!event.repeat && !busy && !keys.length) onDelete();
         return;
       }
-      if (!["ArrowLeft", "ArrowRight", " "].includes(event.key) && !/^[0-5]$/.test(event.key)) return;
+      if (!["ArrowLeft", "ArrowRight", " ", "Delete"].includes(event.key) && !/^[0-5]$/.test(event.key)) return;
       event.preventDefault();
       if (!event.repeat) setKeys(previous => [...previous, event.key]);
     }

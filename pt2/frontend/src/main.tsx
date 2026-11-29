@@ -38,7 +38,8 @@ function dayLabel(day: string) {
 const shortDate = new Intl.DateTimeFormat(undefined, {
   day: "numeric", month: "short", year: "numeric", timeZone: "UTC",
 });
-function rangeLabel(first: string, last: string) {
+function rangeLabel(first: string | null, last: string | null) {
+  if (first === null || last === null) return "Undated";
   const format = (day: string) => shortDate.format(new Date(day + "T12:00:00Z"));
   return first === last ? format(first) : format(first) + " – " + format(last);
 }
@@ -218,7 +219,8 @@ function PhotoTriage() {
         <div className="empty"><p>No photos or videos found in the scanned folders.</p>
           <p>{scan.inputs.join(" · ")}</p><p>After your next transfer, choose <strong>Scan again</strong>.</p></div>}
       {reviewing && inbox && !publishing && <LargePreview review={review} items={inbox.items} saving={saving} error={error} select={select}
-        decide={change => changeReview(`/api/reviews/${review.id}/items/${review.selected}`, "PATCH", change)} />}
+        decide={(change, advanceOnReject) => changeReview(
+          `/api/reviews/${review.id}/items/${review.selected}${advanceOnReject ? "?advance_on_reject=true" : ""}`, "PATCH", change)} />}
       {Array.from(groups, ([day, items]) => {
         const label = dayLabel(day);
         const inRange = !!first && day >= first && day <= last;
@@ -226,7 +228,10 @@ function PhotoTriage() {
         <h2>{!review && day !== "Undated" ? <button className="day-pick" disabled={saving}
           aria-pressed={inRange} onClick={() => setDraft(current => current.length === 1 ? [current[0], day] : [day])}>
           {label}</button> : label}
-          <small>{items.length} {items.length === 1 ? "item" : "items"}</small></h2>
+          <small>{items.length} {items.length === 1 ? "item" : "items"}</small>
+          {!review && day === "Undated" && <button className="day-pick" disabled={saving}
+            onClick={() => changeReview("/api/reviews", "POST", {undated: true, count: items.length})}>
+            Review undated items</button>}</h2>
         <div className="grid">{items.map(item => <button key={item.id} id={item.id}
           className="tile" aria-pressed={selected === item.id} aria-disabled={saving}
           title={item.name} onClick={() => select(item.id)}>
