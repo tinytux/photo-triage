@@ -4,13 +4,15 @@ import os
 from contextlib import asynccontextmanager
 from datetime import date
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Annotated, Literal
 
-from fastapi import FastAPI, HTTPException, Path as PathParam
+from fastapi import FastAPI, HTTPException, Query, Path as PathParam
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, PositiveInt, StrictBool
 
+from . import album_metadata, albums
 from .inbox import Inbox, ReviewConflict
 from .media import review_rendition
 
@@ -59,7 +61,9 @@ def create_app(frontend_directory: Path = FRONTEND_DIRECTORY, *, state: Path | N
     async def lifespan(app):
         inbox.open()
         try:
-            yield
+            with TemporaryDirectory(prefix="pt2-albums-") as cache:
+                app.state.album_cache = Path(cache)
+                yield
         finally:
             inbox.close()
 
@@ -120,6 +124,52 @@ def create_app(frontend_directory: Path = FRONTEND_DIRECTORY, *, state: Path | N
     @app.delete("/api/reviews/{review_id}", status_code=204)
     def end_review(review_id: str):
         inbox.end_review(review_id)
+
+    @app.get("/api/albums")
+    def list_albums(year: Annotated[str | None, Query(pattern=r"^[0-9]{4}$")] = None):
+        try:
+            return albums.gallery(inbox.archive_root(), year)
+        except OSError as exc:
+            raise HTTPException(503, "Could not read the yearly folders.") from exc
+
+    @app.patch("/api/albums/{year}/metadata")
+    def edit_album_item(year: Annotated[str, PathParam(pattern=r"^[0-9]{4}$")], name: str,
+                        v: Annotated[str, Query(pattern=r"^[0-9a-f]{64}$")], change: Favorite | Rating):
+        try:
+            with inbox.mutex:
+                path = albums.find_media(inbox.archive_root(), year, name)
+                job = (inbox.review or {}).get("publication")
+                if job and any(entry.get("path") == f"{year}/{name}" and entry["id"] not in inbox.finalized
+                               for entry in job["entries"]):
+                    raise ReviewConflict("Finish the interrupted publication before editing this item.")
+                return album_metadata.update(path, v, change.model_dump())
+        except FileNotFoundError as exc:
+            raise HTTPException(404, "This archive item is unavailable.") from exc
+        except ValueError as exc:
+            raise ReviewConflict(str(exc)) from exc
+        except OSError as exc:
+            raise HTTPException(503, "Could not save the XMP sidecar.") from exc
+
+    @app.get("/api/albums/{year}/media")
+    def album_media(year: Annotated[str, PathParam(pattern=r"^[0-9]{4}$")], name: str,
+                    thumbnail: bool = False, compatible: bool = False):
+        try:
+            path = albums.find_media(inbox.archive_root(), year, name)
+            kind = "video" if path.suffix.lower() in albums.VIDEOS else "photo"
+            mime = mimetypes.guess_type(name)[0] or "application/octet-stream"
+            if thumbnail or kind == "photo" or compatible:
+                cache = app.state.album_cache / albums.version(path, path.stat())
+                cache.mkdir(exist_ok=True)
+                path = review_rendition(path, kind, cache=cache, thumbnail=thumbnail)
+                mime = "image/jpeg" if thumbnail or kind == "photo" else "video/webm"
+        except FileNotFoundError as exc:
+            raise HTTPException(404, "This archive item is unavailable.") from exc
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        return FileResponse(path, media_type=mime, headers={
+            "Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'; sandbox",
+        })
 
     @app.get("/healthz")
     def health() -> HealthStatus:

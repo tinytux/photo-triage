@@ -279,7 +279,7 @@ class Inbox:
             self._check_review(review_id)
             self._save_review(None)
 
-    def _archive_root(self):
+    def archive_root(self):
         if self.archive is None or not self.archive.is_dir():
             raise ReviewConflict("Configure an existing yearly destination with PT2_ARCHIVE_DIR.")
         if publish.archive_overlaps(self.archive, [self.state, *self.sources]):
@@ -294,7 +294,7 @@ class Inbox:
         with self.mutex:
             if not self.review or self.review["id"] != review_id:
                 raise ReviewConflict("The saved review changed.")
-            archive = self._archive_root()
+            archive = self.archive_root()
             frozen = self.review.get("publication")
             data = frozen["summary"] if frozen else self._summary(archive)
             blocker = None
@@ -327,7 +327,7 @@ class Inbox:
                 raise ReviewConflict("The saved review changed.")
             if self.worker.is_alive():
                 raise ReviewConflict("Wait for the current scan to finish and try again.")
-            archive = self._archive_root()
+            archive = self.archive_root()
             job = self.review.get("publication")
             summary = job["summary"] if job else self._summary(archive)
             if token != summary["token"]:

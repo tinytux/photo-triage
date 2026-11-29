@@ -4,6 +4,7 @@ import "./style.css";
 
 import { LargePreview, type Item, type Review } from "./LargePreview";
 
+import { YearAlbums } from "./YearAlbums";
 import { PublicationPreview, type Publication } from "./PublicationPreview";
 
 type Inbox = { items: Item[]; selected: string | null; review: Review | null };
@@ -176,7 +177,7 @@ function PhotoTriage() {
   }
   const needsInput = scan && !scan.running && !scan.issues && scan.inputs.length === 0;
   return <>
-    <header><span>Photo Triage</span><span className="view">{reviewing ? "Large preview" : "Day Grid"}</span></header>
+
     <main>
       <div className="heading">
         <div><h1>{publishing ? "Finish and publish" : reviewing ? "Review · " + rangeLabel(review.first, review.last) : "Review inbox"}</h1>
@@ -215,7 +216,7 @@ function PhotoTriage() {
       {inbox && !inbox.items.length && scan && !scan.running && !needsInput && !scan.issues &&
         <div className="empty"><p>No photos or videos found in the scanned folders.</p>
           <p>{scan.inputs.join(" · ")}</p><p>After your next transfer, choose <strong>Scan again</strong>.</p></div>}
-      {reviewing && inbox && !publishing && <LargePreview review={review} items={inbox.items} saving={saving} select={select}
+      {reviewing && inbox && !publishing && <LargePreview review={review} items={inbox.items} saving={saving} error={error} select={select}
         decide={change => changeReview(`/api/reviews/${review.id}/items/${review.selected}`, "PATCH", change)} />}
       {Array.from(groups, ([day, items]) => {
         const label = dayLabel(day);
@@ -242,4 +243,20 @@ function PhotoTriage() {
   </>;
 }
 
-createRoot(document.getElementById("root")!).render(<PhotoTriage />);
+function App() {
+  const [gallery, setGallery] = useState(window.location.hash === "#accepted-years");
+  useEffect(() => {
+    const navigate = () => setGallery(window.location.hash === "#accepted-years");
+    window.addEventListener("hashchange", navigate);
+    return () => window.removeEventListener("hashchange", navigate);
+  }, []);
+  return <>
+    <header><span>Photo Triage</span><nav aria-label="Main navigation">
+      <a href="#inbox" aria-current={!gallery ? "page" : undefined}>Review inbox</a>
+      <a href="#accepted-years" aria-current={gallery ? "page" : undefined}>Accepted years</a>
+    </nav></header>
+    {gallery ? <YearAlbums /> : <PhotoTriage />}
+  </>;
+}
+
+createRoot(document.getElementById("root")!).render(<App />);

@@ -56,6 +56,18 @@ test("Day Grid restores the selected item when an earlier day arrives", async ({
   await expect(page.locator(".tile")).toHaveCount(2);
   await expect(page.locator(".media-stage img")).toHaveJSProperty("naturalWidth", 64);
   await expect(page.getByText("2 to keep · 0 rejected")).toBeVisible();
+  // Rapid changes apply in order, including across a saved selection change.
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Space");
+  await page.keyboard.press("3");
+  await expect(page.getByText("Item 2 of 2")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Favorite/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("combobox", { name: "Rating" })).toHaveValue("3");
+  await page.keyboard.press("Space");
+  await page.keyboard.press("0");
+  await expect(page.getByRole("combobox", { name: "Rating" })).toHaveValue("0");
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.getByText("Item 1 of 2")).toBeVisible();
   await page.getByRole("button", { name: "Reject", exact: true }).click();
   await expect(page.getByText("1 to keep · 1 rejected")).toBeVisible();
   await page.getByRole("combobox", { name: "Rating" }).selectOption("4");

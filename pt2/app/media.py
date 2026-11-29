@@ -63,17 +63,22 @@ def make_preview(original: Path, preview: Path) -> bool:
     return False
 
 
-def review_rendition(original: Path, kind: str) -> Path:
+def review_rendition(original: Path, kind: str, *, cache: Path | None = None, thumbnail: bool = False) -> Path:
     """Produce a browser-sized photo or compatible video only when requested."""
-    video = kind == "video"
-    target = original.with_name("playback.webm" if video else "large.jpg")
-    # The staged original is immutable. Lock its inode to coalesce requests for this item.
-    with original.open("rb") as source:
-        fcntl.flock(source, fcntl.LOCK_EX)
+    video = kind == "video" and not thumbnail
+    if thumbnail:
+        filename, size = "thumb.jpg", (320, 240)
+    elif video:
+        filename, size = "playback.webm", (1280, 720)
+    else:
+        filename, size = "large.jpg", (2048, 2048)
+    target = (cache or original.parent) / filename
+    # Use a local lock for gallery renditions, including when the archive is read-only.
+    with original.open("rb") as source, (target.parent / ".rendition.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
         if target.is_file():
             return target
         temporary = target.with_stem(target.stem + ".partial")
-        size = (1280, 720) if video else (2048, 2048)
         scale = f"scale='min({size[0]},iw)':'min({size[1]},ih)':force_original_aspect_ratio=decrease"
         if video:
             scale += ":force_divisible_by=2"

@@ -8,6 +8,10 @@ The v2 app opens a local Day Grid of pending photos and videos. After PhotoSync 
 
 Select a day heading to review that day. Select a second heading to include the days between them, then choose **Start review** with the displayed item count. In **Large preview**, navigate with the filmstrip or **Previous** and **Next**. Mark or undo a rejection, set or clear stars, and toggle a favorite. Every edit saves immediately in the local review draft. Untouched items count as keepers. **Pause review** and **Resume review** let you switch views. A restart restores your last view and selection. Later arrivals appear in the inbox and can be reviewed in a later session. **Abort review** discards all edits in this review, including changes made before a pause. All items remain pending. **Finish and publish** shows the reviewed photos and videos in capture order, with a Keep or Reject label on every thumbnail. Check the counts and destination in the publication summary before confirming. Keepers get a verified original and an adjacent `.xmp` file in their capture-year folder. The app records completed keepers and rejections by content hash in local JSON. A later scan skips both, even under a new filename or after you manually remove a yearly copy. Choose **Resume publication** to retry a confirmed review after an interruption.
 
+Choose **Accepted years** to browse published photos and videos. The current year opens first. Select a year cover to see its grid, then a thumbnail for a larger preview or video playback. In an open album preview, stars and favorites save immediately to the local XMP sidecar. **Refresh** picks up changes made in the year folders. Older folders work even if they predate v2.
+
+In **Large preview** and an open **Accepted years** preview, press **← / →** for the previous or next item, **Space** to toggle favorite, **1–5** to set stars, and **0** to clear stars. The first and last items are the navigation boundaries. Focused rating menus and video controls retain their normal keyboard actions.
+
 For a first run with empty inputs and a persistent Docker volume, run these commands from the repository root:
 
 ```sh

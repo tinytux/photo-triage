@@ -1,4 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
+
+import { FavoriteRating } from "./FavoriteRating";
+import { shortcutHint, usePreviewKeys } from "./previewKeys";
+import { Media } from "./Media";
 
 export type Item = {
   id: string; name: string; kind: "photo" | "video"; captured: string | null;
@@ -10,35 +14,11 @@ export type Review = {
   publication?: object; view: "inbox" | "review"; decisions: Record<string, Partial<Decision>>;
 };
 type Props = {
-  review: Review; items: Item[]; saving: boolean;
+  review: Review; items: Item[]; saving: boolean; error: string;
   select: (id: string) => void; decide: (change: Partial<Decision>) => void;
 };
 
-function Media({ item, reviewId }: { item: Item; reviewId: string }) {
-  const [compatible, setCompatible] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
-  const source = `/api/reviews/${reviewId}/items/${item.id}/media`;
-  if (failed) return <div className="media-stage fallback">
-    {item.preview && <img src={`/api/inbox/${item.id}/preview`} alt="" />}
-    <span>{item.kind === "video" ? "Playback unavailable" : "Large preview unavailable"}</span>
-  </div>;
-
-  return <div className="media-stage">
-    {item.kind === "photo" ? <img src={source} alt={item.name}
-      onLoad={() => setLoading(false)} onError={() => setFailed(true)} /> :
-      <video key={String(compatible)} src={source + (compatible ? "?compatible=true" : "")}
-        poster={item.preview ? `/api/inbox/${item.id}/preview` : undefined}
-        controls playsInline preload="auto" aria-label={item.name}
-        onLoadedData={() => setLoading(false)} onError={() => {
-          if (compatible) setFailed(true);
-          else { setCompatible(true); setLoading(true); }
-        }} />}
-    {loading && <span className="loading-media">{compatible ? "Preparing a playable copy…" : "Loading preview…"}</span>}
-  </div>;
-}
-
-export function LargePreview({ review, items, saving, select, decide }: Props) {
+export function LargePreview({ review, items, saving, error, select, decide }: Props) {
   const strip = useRef<HTMLDivElement>(null);
   const index = review.ids.indexOf(review.selected);
   const byId = new Map(items.map(item => [item.id, item]));
@@ -54,29 +34,35 @@ export function LargePreview({ review, items, saving, select, decide }: Props) {
     else if (offset + active.offsetWidth > film.clientWidth) film.scrollLeft += offset + active.offsetWidth - film.clientWidth;
   }, [review.selected]);
 
+  const decision = { rejected: false, favorite: current?.favorite ?? false, rating: current?.rating ?? 0, ...review.decisions[review.selected] };
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { heading.current?.focus({ preventScroll: true }); }, [review.selected]);
+  usePreviewKeys(!!current, saving, error, key => {
+    if (key === "ArrowLeft" || key === "ArrowRight") {
+      const next = review.ids[index + (key === "ArrowLeft" ? -1 : 1)];
+      if (next) select(next);
+    } else if (key === " ") decide({ favorite: !decision.favorite });
+    else decide({ rating: Number(key) });
+  });
   if (!current) return <p role="alert">The selected item is unavailable.</p>;
-  const decision = { rejected: false, favorite: current.favorite, rating: current.rating, ...review.decisions[current.id] };
   return <section className="large-preview" aria-label="Large preview">
-    <div className="preview-heading"><h2>{current.name}</h2>
+    <div className="preview-heading"><h2 ref={heading} tabIndex={-1}>{current.name}</h2>
       <strong aria-live="polite">{review.ids.length - rejected} to keep · {rejected} rejected</strong></div>
-    <Media key={current.id} reviewId={review.id} item={current} />
+    <Media key={current.id} name={current.name} kind={current.kind}
+      source={`/api/reviews/${review.id}/items/${current.id}/media`}
+      poster={current.preview ? `/api/inbox/${current.id}/preview` : undefined} />
     <div className="decision-bar">
       <div role="group" aria-label="Review decisions" className="decision-controls">
         <button className="secondary reject" disabled={saving} aria-pressed={decision.rejected}
           onClick={() => decide({ rejected: !decision.rejected })}>{decision.rejected ? "Undo rejection" : "Reject"}</button>
-        <button className="secondary favorite" disabled={saving} aria-pressed={decision.favorite}
-          onClick={() => decide({ favorite: !decision.favorite })}>{decision.favorite ? "♥" : "♡"} Favorite</button>
-        <label>Rating <select value={decision.rating} disabled={saving}
-          onChange={event => decide({ rating: Number(event.target.value) })}>
-          <option value={0}>Unrated</option>
-          {[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{n} {n === 1 ? "star" : "stars"}</option>)}
-        </select></label>
+        <FavoriteRating favorite={decision.favorite} rating={decision.rating} saving={saving} decide={decide} />
       </div>
       <div className="decision-controls">
         <button className="secondary" disabled={saving || index === 0} onClick={() => select(review.ids[index - 1])}>Previous</button>
         <button className="secondary" disabled={saving || index === review.ids.length - 1} onClick={() => select(review.ids[index + 1])}>Next</button>
       </div>
     </div>
+    <p className="film-mark">{shortcutHint}</p>
     <div className="filmstrip" aria-label="Review thumbnails" ref={strip}>
       {review.ids.map(id => {
         const item = byId.get(id);

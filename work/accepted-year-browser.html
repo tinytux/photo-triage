@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Accepted years · Gallery wireframes</title>
+<style>
+:root { color-scheme:light dark }
+body { margin:0 auto;max-width:1240px;padding:clamp(12px,3vw,36px);font:16px/1.45 system-ui,sans-serif;color:light-dark(#25372d,#e8eee8);background:light-dark(#edf0e9,#18211c) }
+h1 { margin:0 0 12px;font:normal clamp(1.6rem,3.6vw,2.4rem) Georgia,serif }
+.choices { display:flex;gap:6px;flex-wrap:wrap }
+.choices a { padding:7px 12px;border:1px solid #859887;border-radius:5px;color:inherit;text-decoration:none }
+.choices a[aria-current="page"] { color:white;background:#245844;border-color:#245844 }
+.layout-note { margin:10px 0 14px }
+#accepted-year-browser { border:1px solid #899b89;border-radius:6px;overflow:hidden }
+:focus-visible { outline:3px solid #bd753d;outline-offset:2px }
+
+
+.shell{--paper:light-dark(#fafaf6,#202923);--ink:light-dark(#24372e,#e8eee8);--line:light-dark(#c9d0c4,#526659);--sub:light-dark(#506255,#becac1);--soft:light-dark(#e5eee4,#38463e);color-scheme:light dark;background:var(--paper);color:var(--ink);min-height:525px;font:15px/1.45 system-ui,sans-serif}
+.shell *{box-sizing:border-box}.bar{display:flex;gap:18px;align-items:center;flex-wrap:wrap;background:#293d33;color:#edf3ec;padding:10px 20px;font-size:14px}.bar strong{margin-right:8px}.here{border-bottom:2px solid #a1c1a2}
+.body{padding:18px clamp(12px,3vw,30px) 24px}.row,.heading,.cap,.yearrow{display:flex;align-items:center;gap:9px;flex-wrap:wrap}.heading,.cap{justify-content:space-between}.heading{margin-bottom:16px}
+h2,h3,p{margin:0;color:inherit}h2{font:normal clamp(27px,4vw,40px)/1.15 Georgia,serif;letter-spacing:-.03em}h3{font:600 16px/1.35 system-ui,sans-serif;margin:12px 0 7px}.muted,small{font:13px/1.4 system-ui,sans-serif;color:var(--sub)}
+button,select{font:inherit;color:inherit}.picker{background:var(--paper);border:1px solid var(--line);padding:6px 10px;border-radius:5px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(175px,100%),1fr));gap:10px}.tile,.album,.year{min-width:0;border:0;background:none;color:inherit;padding:0;text-align:left;cursor:pointer;font:inherit}
+.scene{display:block;width:100%;height:clamp(75px,9vw,118px);position:relative;border-radius:4px;overflow:hidden;background:radial-gradient(circle at var(--x,72%) 24%,#fff0ce 0 5%,transparent 5.5%),linear-gradient(155deg,var(--sky),var(--light))}
+.scene:before,.scene:after{content:"";position:absolute;inset:15% -5% 0;background:var(--hill);clip-path:polygon(0 80%,17% 38%,28% 62%,49% 5%,66% 61%,80% 27%,100% 81%,100% 100%,0 100%)}
+.scene:after{inset:52% -5% 0;background:var(--front);clip-path:polygon(0 48%,28% 33%,44% 52%,70% 16%,100% 64%,100% 100%,0 100%)}
+.lake{--sky:#97c5d5;--light:#e9e7c8;--hill:#8daaa0;--front:#4f8183}.town{--sky:#dbb09a;--light:#f6dbab;--hill:#b18d77;--front:#82796e;--x:30%}.town:before{clip-path:polygon(0 72%,12% 72%,12% 47%,24% 47%,24% 62%,40% 62%,40% 22%,47% 9%,55% 22%,55% 65%,72% 65%,72% 39%,88% 39%,88% 72%,100% 72%,100% 100%,0 100%)}
+.forest{--sky:#bdd1af;--light:#e8dab7;--hill:#91a686;--front:#59715f;--x:23%}.snow{--sky:#c8d7e5;--light:#eceddf;--hill:#abb8ba;--front:#708c92}.dusk{--sky:#b69db3;--light:#f0ba93;--hill:#a18488;--front:#705e70}.coast{--sky:#a2cbd0;--light:#ede2b1;--hill:#9dae95;--front:#558c99;--x:40%}
+.mediaflag{position:absolute;right:5px;bottom:5px;color:#fff;background:#293b32e8;border-radius:3px;font:600 11px system-ui;padding:3px 5px;z-index:1}.cap{font-size:13px;gap:1px 6px;margin-top:3px;align-items:baseline}.tile[aria-pressed=true]>.scene,.album[aria-pressed=true]{outline:2px solid #678b70;outline-offset:1px}
+.albums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.album{position:relative;border-radius:5px;overflow:hidden}.album .scene{height:95px}.albumcopy{position:absolute;left:7px;bottom:6px;background:#24372ee8;color:white;border-radius:3px;padding:2px 7px;font-size:14px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(180px,31%);align-items:start;gap:16px}.inspector{border-left:1px solid var(--line);padding-left:15px}.inspector .scene{height:155px}.inspector h3{overflow-wrap:anywhere}.yearrow{margin:6px 0 14px}.year{padding:4px 10px;border-radius:4px;border:1px solid var(--line)}.year[aria-pressed=true]{background:var(--soft);font-weight:600}.detail{margin-top:10px;color:var(--sub);font-size:13px}
+@media(max-width:620px){.shell{min-height:680px}.layout{grid-template-columns:1fr}.inspector{border-left:0;border-top:1px solid var(--line);padding:10px 0}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.album .scene{height:67px}.albumcopy{left:3px;bottom:3px;font-size:12px}.bar{gap:10px}}
+</style>
+</head>
+<body>
+<h1>Accepted years · Gallery wireframes</h1>
+<nav class="choices" aria-label="Wireframe layout">
+  <a href="#year-grid">1 · Year grid</a>
+  <a href="#year-albums">2 · Year albums</a>
+  <a href="#grid-preview">3 · Grid and preview</a>
+</nav>
+<p class="layout-note" id="layout-note"></p>
+<div id="accepted-year-browser" aria-label="Accepted years gallery designs">
+<section data-variant="Year grid" aria-label="Year grid"></section>
+<section data-variant="Year albums" aria-label="Year albums" hidden></section>
+<section data-variant="Grid and preview" aria-label="Grid and preview" hidden></section>
+</div>
+<script>
+(()=>{
+const root=document.getElementById('accepted-year-browser');
+const samples={
+ 2026:[['November','08','Forest path','forest',4,false],['November','08','Lake reflections','lake',5,true],['November','02','Village walk','town',0,false,'0:18'],['September','18','Evening ridge','dusk',5,true],['September','06','Morning swim','coast',3,false],['September','05','First light','snow',4,false]],
+ 2025:[['October','19','Market square','town',4,true],['October','05','Evening ferry','coast',0,false,'0:24'],['May','11','Woodland','forest',5,true],['May','02','West shore','lake',3,false]],
+ 2024:[['August','17','Coastal path','coast',5,true],['August','10','Sunset','dusk',4,false],['February','03','First snow','snow',0,false]]
+};
+const years=Object.keys(samples).reverse();
+function marks(item){return [item[4]?'★ '+item[4]:'',item[5]?'♥':''].filter(Boolean).join(' · ')}
+function scene(item){return '<span aria-hidden="true" class="scene '+item[3]+'">'+(item[6]?'<span class="mediaflag">▶ '+item[6]+'</span>':'')+'</span>'}
+for(const panel of root.children){
+ const mode=panel.dataset.variant;
+ let year='2026',selected=0,inspected=false;
+ 
+ const shell=document.createElement('article');shell.className='shell';shell.setAttribute('aria-label',mode);panel.append(shell);
+ function render(){
+  const rows=samples[year], chosen=rows[selected];
+  const yearPicker='<label>Year <select class="picker" aria-label="Archive year">'+years.map(y=>'<option '+(y===year?'selected':'')+'>'+y+'</option>').join('')+'</select></label>';
+  function tile(item){const i=rows.indexOf(item);return '<button class="tile" type="button" data-item="'+i+'" aria-pressed="'+((mode==='Grid and preview'||inspected)&&i===selected)+'" aria-label="'+item[2]+(item[6]?', video':'')+'">'+scene(item)+'<span class="cap"><span>'+item[2]+'</span><small>'+marks(item)+'</small></span></button>'}
+  const grid=items=>'<div class="grid">'+items.map(tile).join('')+'</div>';
+  const months=Array.from(new Set(rows.map(row=>row[0])));
+  const grouped=months.map(month=>'<section><h3>'+month+'</h3>'+grid(rows.filter(row=>row[0]===month))+'</section>').join('');
+  const detail=chosen[1]+' '+chosen[0]+' '+year+' · '+(chosen[6]?'Video · '+chosen[6]:'Photo')+(chosen[4]?' · '+chosen[4]+'/5 stars':'')+(chosen[5]?' · Favorite':'');
+  const title=(text,control='')=>'<div class="heading"><div><h2>'+text+'</h2><p class="muted">'+rows.length+' accepted items</p></div>'+control+'</div>';
+  const buttons=years.map(y=>'<button class="year" data-year="'+y+'" aria-pressed="'+(year===y)+'">'+y+'</button>').join('');
+  let content;
+  if(mode==='Year grid') content=title('Accepted · '+year,yearPicker)+grouped;
+  else if(mode==='Year albums'){
+   const albums=years.map(y=>'<button class="album" data-year="'+y+'" aria-pressed="'+(year===y)+'" aria-label="Open '+y+'">'+scene(samples[y][0])+'<span class="albumcopy">'+y+' · '+samples[y].length+'</span></button>').join('');
+   content='<div class="heading"><h2>Accepted years</h2></div><div class="albums">'+albums+'</div><h3>'+year+' · '+rows.length+' accepted items</h3>'+grid(rows);
+  }else content=title('Accepted · '+year)+'<div class="yearrow" aria-label="Archive years">'+buttons+'</div><div class="layout">'+grid(rows)+'<aside class="inspector" aria-label="Selected item" aria-live="polite">'+scene(chosen)+'<h3>'+chosen[2]+'</h3><small>'+detail+'</small></aside></div>';
+  if(mode!=='Grid and preview'&&inspected)content+='<p class="detail" role="status">'+chosen[2]+' · '+detail+'</p>';
+  shell.innerHTML='<div class="bar"><strong>Photo Triage</strong><span>Review inbox</span><b class="here">Accepted years</b></div><div class="body">'+content+'</div>';
+ }
+ function setYear(y){year=y;selected=0;inspected=false;render()}
+ shell.addEventListener('change',e=>{if(e.target.matches('select')){setYear(e.target.value);shell.querySelector('select').focus()}});
+ shell.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.year){setYear(b.dataset.year);shell.querySelector('[data-year="'+year+'"]').focus()}
+  else if(b.dataset.item!==undefined){selected=Number(b.dataset.item);inspected=true;render();shell.querySelector('[data-item="'+selected+'"]').focus()}
+ });
+ render();
+}
+const variants = [
+ { hash: '#year-grid', note: 'Browse the current year by month. Use the year picker to open an older folder.' },
+ { hash: '#year-albums', note: 'Pick a year by its cover photo to open the grid for that folder.' },
+ { hash: '#grid-preview', note: 'Select a thumbnail to inspect it at a larger size while keeping your place in the grid.' }
+];
+function showLayout(){
+ const active = variants.find(variant => variant.hash === location.hash) ?? variants[0];
+ const links = document.querySelectorAll('.choices a');
+ variants.forEach((variant, index) => {
+   root.children[index].hidden = variant !== active;
+   if (variant === active) links[index].setAttribute('aria-current','page');
+   else links[index].removeAttribute('aria-current');
+ });
+ document.getElementById('layout-note').textContent = active.note;
+}
+window.addEventListener('hashchange',showLayout);
+showLayout();
+})();
+</script>
+</body>
+</html>

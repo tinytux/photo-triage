@@ -33,6 +33,14 @@ flowchart LR
 
 `/data/history/<sha256>.json` records the outcome and source references before staged media are removed. A keeper receipt also records the relative output path and metadata. Scans and publish retries skip finalized hashes even when a yearly copy has been manually deleted. A review receipt acknowledges repeat confirmation after a lost response. Keep the history alongside the rest of the persistent state when changing hosts.
 
+## Accepted years
+
+The **Year albums** gallery reads the configured archive through `GET /api/albums`. It lists direct four-digit year folders and counts supported regular media files, including years without publication receipts. The selected year defaults to the current year in the configured timezone. The most recently modified item supplies each cover. A refresh rereads the folders and the selected year’s XMP sidecars. An appended sidecar takes precedence over a matching stem sidecar.
+
+`app/albums.py` handles discovery and ratings. `frontend/src/YearAlbums.tsx` displays covers, the selected grid and media previews. The gallery serves local photos and seekable videos under `/api/albums/{year}/media`. FFmpeg writes thumbnails and compatible renditions to a temporary container cache keyed by the archive file’s identity and timestamps. Album browsing leaves the archive, inbox and publication history intact.
+
+The gallery saves an explicit rating or favorite through `PATCH /api/albums/{year}/metadata`, checking the selected media version and serializing the edit with publication. It merges the changed XMP property into the sidecar and installs the update by atomic rename. An asset with a shared legacy stem sidecar receives its own appended sidecar on edit. Large preview uses the same keyboard shortcuts and saves changes to its review draft.
+
 ## Where to change what
 
 | Area | Location |

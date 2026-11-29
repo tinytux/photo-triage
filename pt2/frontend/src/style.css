@@ -76,3 +76,19 @@ img { width:100%; height:100%; object-fit:contain; position:absolute }
   .publication-layout { grid-template-columns:1fr }
   .publication-layout .publication-summary { position:static }
 }
+
+header { flex-wrap:wrap;gap:.6rem 1.5rem }
+header nav { display:flex;gap:1rem }
+header a { color:#d5e1d6;text-decoration:none;font-size:.9rem;font-weight:400 }
+header a[aria-current] { color:white;text-decoration:underline;text-underline-offset:.3rem }
+.albums .heading { flex-wrap:wrap }
+.album-covers { display:grid;grid-template-columns:repeat(auto-fill,minmax(min(160px,100%),1fr));gap:12px;margin-top:1.4rem }
+.album-cover { padding:0;border:1px solid #bcc8be;background:white;border-radius:6px;overflow:hidden }
+.album-cover[aria-pressed=true] { outline:2px solid #245844;outline-offset:2px }
+.album-cover .frame { aspect-ratio:2.3 }
+.album-cover img { object-fit:cover }
+.album-label { position:absolute;bottom:6px;left:6px;border-radius:3px;padding:.12rem .45rem;color:white;background:#25372eef }
+.album-detail { margin-bottom:1rem }
+.album-detail h3 { margin:0;overflow-wrap:anywhere }
+
+.album-metadata { margin-top:.75rem }
