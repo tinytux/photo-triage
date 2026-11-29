@@ -257,14 +257,41 @@ class Inbox:
     def update_review(self, review_id, *, view=None, selected=None):
         with self.mutex:
             self._check_review(review_id, selected)
+            if selected and self.review.get("reference") and selected not in self._candidate_ids():
+                raise ReviewConflict("Select a candidate photo or close comparison first.")
             changes = {"selected": selected} if selected is not None else {"view": view}
             return self._save_review({**self.review, **changes})
+
+    def _candidate_ids(self):
+        reference = self.review.get("reference")
+        if not reference:
+            return self.review["ids"]
+        return [i for i in self.review["ids"] if i != reference and self.records[i]["kind"] == "photo"]
+
+    def set_reference(self, review_id, digest):
+        with self.mutex:
+            self._check_review(review_id, digest)
+            if self.review["view"] != "review":
+                raise ReviewConflict("Resume the review before changing the reference.")
+            previous = self.review.get("reference")
+            if digest == previous:
+                return self.review
+            if digest is None:
+                return self._save_review({**self.review, "reference": None})
+            photos = [i for i in self.review["ids"] if self.records[i]["kind"] == "photo"]
+            if digest != self.review["selected"] or digest not in photos or len(photos) < 2:
+                raise ReviewConflict("Pin the selected photo in a review with at least two photos.")
+            index = photos.index(digest)
+            candidate = photos[index + 1] if index + 1 < len(photos) else previous or photos[index - 1]
+            return self._save_review({**self.review, "reference": digest, "selected": candidate})
 
     def decide(self, review_id, digest, change, *, advance_on_reject=False):
         with self.mutex:
             self._check_review(review_id, digest)
             if self.review["view"] != "review":
                 raise ReviewConflict("Resume the review before changing an item.")
+            if self.review.get("reference") and digest != self.review["selected"]:
+                raise ReviewConflict("The comparison candidate changed. Check the selected photo.")
             # Store only differences from the staged metadata. Abort drops the entire overlay.
             field, value = next(iter(change.items()))
             if field == "year" and self.records[digest]["captured"] is not None:
@@ -273,7 +300,7 @@ class Inbox:
             item = decisions.get(digest, {}).copy()
             selected = self.review["selected"]
             if advance_on_reject and change.get("rejected") and selected == digest and not item.get("rejected"):
-                ids = self.review["ids"]
+                ids = self._candidate_ids()
                 index = ids.index(digest)
                 if index + 1 < len(ids):
                     selected = ids[index + 1]

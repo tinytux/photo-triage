@@ -102,6 +102,14 @@ def create_app(frontend_directory: Path = FRONTEND_DIRECTORY, *, state: Path | N
     def review_selection(review_id: str, digest: Digest):
         return inbox.update_review(review_id, selected=digest)
 
+    @app.put("/api/reviews/{review_id}/reference/{digest}")
+    def pin_reference(review_id: str, digest: Digest):
+        return inbox.set_reference(review_id, digest)
+
+    @app.delete("/api/reviews/{review_id}/reference")
+    def clear_reference(review_id: str):
+        return inbox.set_reference(review_id, None)
+
     @app.patch("/api/reviews/{review_id}/items/{digest}")
     def decide(review_id: str, digest: Digest, change: Rejection | Favorite | Rating | ArchiveYear,
                advance_on_reject: bool = False):

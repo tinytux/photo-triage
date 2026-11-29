@@ -1,0 +1,172 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+#pt-compare .screen{--paper:light-dark(#faf9f5,#222c26);--ink:light-dark(#23382f,#f2f3e9);--soft:light-dark(#edefe8,#354239);--line:light-dark(#c8cfc3,#647268);--accent:light-dark(#275942,#a6dab9);color-scheme:light dark;color:var(--ink);background:var(--paper);font:15px/1.4 system-ui,sans-serif;min-height:660px}
+#pt-compare *{box-sizing:border-box}
+#pt-compare .top{display:flex;gap:24px;align-items:center;background:#293e34;color:#eff5eb;padding:10px 20px}
+#pt-compare .top b{font-weight:650}#pt-compare .top span{font-size:13px}
+#pt-compare .inside{padding:16px 20px 20px}
+#pt-compare h2{margin:0;font:normal clamp(24px,3.4vw,36px)/1.15 Georgia,serif;letter-spacing:-.025em}
+#pt-compare .sub{margin:5px 0 14px}
+#pt-compare .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#pt-compare figure{margin:0;min-width:0}
+#pt-compare figcaption,#pt-compare .strip,#pt-compare .bar,#pt-compare .actionbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#pt-compare figcaption{justify-content:space-between;padding:5px 0;font-size:13px}
+#pt-compare canvas{max-width:100%;display:block;width:100%;height:auto;border-radius:3px}
+#pt-compare .picture{display:block;width:100%;border:0;padding:0;border-radius:3px;background:#c6cbc1;cursor:crosshair}
+#pt-compare button,#pt-compare select{font:inherit}
+#pt-compare .control,#pt-compare select{color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:5px;padding:5px 9px}
+#pt-compare button:not(:disabled){cursor:pointer}
+#pt-compare button:disabled{opacity:.5}
+#pt-compare .main-action{background:var(--accent);color:var(--paper);border-color:var(--accent)}
+#pt-compare .bar,#pt-compare .actionbar{padding:9px 0}
+#pt-compare .bar{justify-content:space-between}
+#pt-compare .actionbar{border-top:1px solid var(--line);margin-top:8px}
+#pt-compare .strip{gap:6px}
+#pt-compare .thumb{width:76px;padding:3px;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:4px;text-align:left}
+#pt-compare .thumb[aria-pressed=true]{outline:2px solid var(--accent)}
+#pt-compare .thumb small{display:block;padding:2px 2px 0}
+#pt-compare .sequence{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:9px}
+#pt-compare .sequence [aria-pressed=true]{background:var(--soft);border-color:var(--accent);font-weight:650}
+#pt-compare .foot,#pt-compare .crop-label{font-size:12px}
+#pt-compare .foot{margin:6px 0 0}
+#pt-compare .crop-label{display:block;margin:4px 0}
+#pt-compare .outcome{font-weight:650}
+#pt-compare .screen :focus-visible{outline:3px solid #d68a38;outline-offset:2px}
+@media(max-width:580px){#pt-compare .inside{padding:12px}#pt-compare .pair{gap:6px}#pt-compare .top{gap:12px;padding:9px 12px}#pt-compare .screen{min-height:610px}#pt-compare .control,#pt-compare select{padding:6px;font-size:13px}}
+</style>
+<div id="pt-compare" class="viz-carousel" aria-label="Side-by-side review wireframes">
+  <section data-variant="Pinned reference" class="screen"></section>
+  <section data-variant="Adjacent pairs" class="screen" hidden></section>
+  <section data-variant="Detail comparison" class="screen" hidden></section>
+</div>
+<script>
+(() => {
+  const root = document.getElementById("pt-compare");
+  const names = ["IMG_3101", "IMG_3102", "IMG_3103", "IMG_3104"];
+  const times = ["16:42:08", "16:42:09", "16:42:11", "16:42:13"];
+  const descriptions = [
+    "Keep a reference on the left. Compare the other shots on the right and pin a new reference whenever you like.",
+    "Move through overlapping pairs in capture order. The right-hand photo becomes the left-hand neighbor in the next pair.",
+    "Choose two shots. Click a detail in either overview to inspect the same area in both enlargements."
+  ];
+  // Four illustrated frames of the same boat passing a mountain ridge.
+  function frame(i) {
+    const c = document.createElement("canvas"); c.width=720; c.height=390;
+    const s = c.getContext("2d");
+    function shape(color, points) {
+      s.fillStyle=color; s.beginPath();
+      points.forEach(([x,y],j) => j ? s.lineTo(x,y) : s.moveTo(x,y));
+      s.closePath(); s.fill();
+    }
+    const sky=s.createLinearGradient(0,0,0,240);
+    sky.addColorStop(0,"#aac9cf");sky.addColorStop(1,"#fae3b5");s.fillStyle=sky;s.fillRect(0,0,720,240);
+    s.fillStyle="#fae8b6";s.beginPath();s.arc(550,73,29,0,Math.PI*2);s.fill();
+    shape("#aab9b0",[[0,210],[0,137],[70,110],[114,138],[218,61],[255,93],[303,48],[380,121],[439,82],[501,131],[580,89],[666,140],[720,119],[720,220]]);
+    shape("#738f89",[[0,223],[0,179],[89,140],[152,163],[249,112],[320,161],[393,137],[459,176],[563,123],[620,153],[720,109],[720,223]]);
+    shape("#506e66",[[0,225],[0,180],[90,191],[155,174],[224,196],[337,205],[419,192],[502,201],[571,169],[653,181],[720,157],[720,225]]);
+    const water=s.createLinearGradient(0,219,0,390);
+    water.addColorStop(0,"#a3b8a5");water.addColorStop(1,"#537f83");s.fillStyle=water;s.fillRect(0,219,720,171);
+    for(let n=0;n<164;n++){const x=(n*193+17*i)%730,y=221+(n*47)%171;s.fillStyle=n%3?"#c6d0b956":"#436e7959";s.fillRect(x,y,6+n%27,1+n%2)}
+    const x=[287,306,325,345][i],y=[274,273,275,274][i];
+    s.save();s.translate(x,y);s.rotate([-.04,.015,-.018,.045][i]);
+    shape("#e8e0bb",[[-66,7],[-5,3],[43,6],[-8,10]]);
+    shape("#633e30",[[-37,-3],[42,-4],[29,4],[-25,5]]);
+    s.fillStyle="#534536";s.fillRect(0,-116,2,113);
+    shape("#f7eace",[[-2,-110],[-3,-9],[-34,-12]]);
+    shape("#b5573f",[[4,-99],[7,-10],[39,-10]]);
+    shape("#dec09a",[[6,-55],[8,-49],[24,-48],[21,-54]]);
+    s.restore();
+    return c;
+  }
+  const frames=names.map((_,i)=>frame(i));
+  function draw(canvas,i,crop,point,guide) {
+    const ctx=canvas.getContext("2d"), img=frames[i];
+    const x=Math.max(0,Math.min(540,point.x*720-90)), y=Math.max(0,Math.min(310,point.y*390-40));
+    if(crop) ctx.drawImage(img,x,y,180,80,0,0,canvas.width,canvas.height);
+    else {
+      ctx.drawImage(img,0,0,canvas.width,canvas.height);
+      if(guide){ctx.strokeStyle="#20382b";ctx.lineWidth=5;ctx.strokeRect(x,y,180,80);ctx.strokeStyle="#fff4d8";ctx.lineWidth=2;ctx.strokeRect(x,y,180,80)}
+    }
+  }
+  for (const [mode,section] of Array.from(root.children).entries()) {
+    let left=0,right=1,point={x:.43,y:.58};
+    const rejected=[false,false,false,false], favorite=[false,false,false,false], stars=[0,0,0,0];
+    if(location.protocol==="file:" && window===window.parent) section.hidden=false;
+    const candidates=()=>[0,1,2,3].filter(i=>i!==left);
+    function adjacent(i){left=i;right=i+1}
+    function step(dir){
+      if(mode===1){adjacent(Math.min(2,Math.max(0,left+dir)));return}
+      const list=candidates(), dest=list[list.indexOf(right)+dir];if(dest!==undefined)right=dest;
+    }
+    const last=()=>mode===1 ? left===2 : right===candidates().at(-1);
+    function reject(){rejected[right]=!rejected[right];if(rejected[right])step(1)}
+    function control(action,label,extra=""){return '<button type="button" class="control" data-act="'+action+'" '+extra+'>'+label+'</button>'}
+    function choices(side,index,other){
+      return '<label>'+side+' <select data-side="'+side+'">'+names.map((n,i)=>'<option value="'+i+'" '+(index===i?'selected ':'')+(other===i?'disabled':'')+'>'+n+'</option>').join("")+'</select></label>';
+    }
+    function canvas(i,crop=false){return '<canvas width="720" height="'+(crop?320:390)+'" data-frame="'+i+'" '+(crop?'data-crop ':'')+'role="img" aria-label="'+names[i]+(crop?' enlarged sail detail':' sailboat on a mountain lake')+'"></canvas>'}
+    function pane(i,isLeft){
+      const role=isLeft?(mode===0?"Pinned reference":mode===1?"Earlier shot":"Reference"):"Reviewing";
+      const state=(rejected[i]?"Reject":"Keep")+(favorite[i]?" · ♥":"")+(stars[i]?" · "+stars[i]+"★":"");
+      const overview=mode===2?'<button class="picture" data-point aria-label="Choose detail in '+names[i]+'">'+canvas(i)+'</button>':canvas(i);
+      return '<figure><figcaption><strong>'+role+'</strong><span class="outcome">'+state+'</span></figcaption>'+overview+
+        (mode===2?'<span class="crop-label">Matched detail · 4×</span>'+canvas(i,true):'')+
+        '<figcaption><span>'+names[i]+'.jpg</span><time>'+times[i]+'</time></figcaption></figure>';
+    }
+    function render(focus){
+      const back=mode===1 ? left===0 : right===candidates()[0];
+      const strip=names.map((n,i)=>'<button class="thumb" data-act="pick'+i+'" aria-label="Compare '+n+'" aria-pressed="'+(right===i)+'" '+(i===left?'disabled':'')+'>'+canvas(i)+'<small>'+n.slice(-4)+(i===left?" · pin":rejected[i]?" · ×":"")+'</small></button>').join("");
+      const pairButtons=[0,1,2].map(i=>control("pair"+i,names[i].slice(-4)+" / "+names[i+1].slice(-4),'aria-pressed="'+(left===i)+'"')).join("");
+      section.innerHTML='<div class="top"><b>Photo Triage</b><span>Review / Compare photos</span></div><div class="inside">'+
+        '<h2>'+section.dataset.variant+'</h2><p class="sub">'+descriptions[mode]+'</p>'+
+        (mode===1?'<div class="sequence">'+pairButtons+'</div>':mode===2?'<div class="bar">'+choices("Left",left,right)+choices("Right",right,left)+'</div>':'')+
+        '<div class="pair">'+pane(left,true)+pane(right,false)+'</div>'+
+        (mode===0?'<div class="bar"><div class="strip">'+strip+'</div>'+control("pin","Pin this candidate")+'</div>':'')+
+        '<div class="actionbar"><b>'+names[right].slice(-4)+'</b>'+control("reject",rejected[right]?"Undo rejection":"Reject", 'aria-pressed="'+rejected[right]+'"')+
+        control("fav",favorite[right]?"♥ Favorite":"♡ Favorite",'aria-pressed="'+favorite[right]+'"')+
+        '<label>Stars <select data-rating>'+[0,1,2,3,4,5].map(n=>'<option '+(stars[right]===n?"selected":"")+'>'+n+'</option>').join("")+'</select></label>'+
+        control("prev","← Previous",back?'disabled':'')+control("next","Next →",last()?'disabled':'')+'</div>'+
+        '<p class="foot" aria-live="polite">'+(4-rejected.filter(Boolean).length)+' keep · '+rejected.filter(Boolean).length+' rejected &nbsp; | &nbsp; ← → Browse · Del Reject / undo · Space Favorite · 0–5 Stars</p></div>';
+      section.querySelectorAll("canvas").forEach(c=>draw(c,Number(c.dataset.frame),c.hasAttribute("data-crop"),point,!!c.closest("[data-point]")));
+      if(focus) (section.querySelector(focus+":not(:disabled)")||section.querySelector('[data-act="reject"]')).focus({preventScroll:true});
+    }
+    function act(action){
+      if(action==="pin"){const old=left;left=right;right=candidates().find(i=>i>left)??old}
+      else if(action.startsWith("pick"))right=Number(action.slice(4));
+      else if(action.startsWith("pair"))adjacent(Number(action.slice(4)));
+      else if(action==="prev" || action==="next")step(action==="prev"?-1:1);
+      else if(action==="reject")reject();
+      else if(action==="fav")favorite[right]=!favorite[right];
+    }
+    section.addEventListener("click",event=>{
+      const button=event.target.closest("button");if(!button)return;
+      if(button.hasAttribute("data-point")){
+        const box=button.getBoundingClientRect();
+        if(event.detail)point={x:(event.clientX-box.left)/box.width,y:(event.clientY-box.top)/box.height};
+        else point={x:.43,y:.58};
+        render('[aria-label="'+button.getAttribute("aria-label")+'"]');return;
+      }
+      act(button.dataset.act);render('[data-act="'+button.dataset.act+'"]');
+    });
+    section.addEventListener("change",event=>{
+      const el=event.target;
+      if(el.hasAttribute("data-rating")){stars[right]=Number(el.value);render("[data-rating]")}
+      else {if(el.dataset.side==="Left")left=Number(el.value);else right=Number(el.value);render('[data-side="'+el.dataset.side+'"]')}
+    });
+    section.addEventListener("keydown",event=>{
+      if(event.repeat || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey || event.target.closest("select,input"))return;
+      const key=event.key;
+      if(key==="Delete")reject();
+      else if(key==="ArrowLeft"||key==="ArrowRight")step(key==="ArrowLeft"?-1:1);
+      else if(key===" " && !event.target.closest("button"))favorite[right]=!favorite[right];
+      else if(/^[0-5]$/.test(key))stars[right]=Number(key);
+      else return;
+      event.preventDefault();render();
+      // Keep keyboard actions scoped to the active wireframe after rendering.
+      section.querySelector("h2").tabIndex=-1;section.querySelector("h2").focus({preventScroll:true});
+    });
+    render();
+  }
+})();
+</script>

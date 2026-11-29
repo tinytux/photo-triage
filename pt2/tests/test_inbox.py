@@ -128,6 +128,35 @@ class InboxTest(unittest.TestCase):
             self.assertEqual(client.delete(url).status_code, 409)
             self.assertEqual(client.get("/api/inbox").json()["review"], next_review)
 
+    def test_comparison_pin_is_durable_and_protected_from_stale_edits(self):
+        for name in ("01.jpg", "02.mp4", "03.jpg", "04.jpg"):
+            (self.camera / name).write_bytes(name.encode())
+        with TestClient(self.app()) as client:
+            self.wait(client)
+            review = client.post("/api/reviews", json={"undated": True, "count": 4}).json()
+            first, video, middle, last = review["ids"]
+            url = "/api/reviews/" + review["id"]
+            client.put(url + "/selection/" + middle).raise_for_status()
+            pin = url + "/reference/" + middle
+            pair = client.put(pin).json()
+            self.assertEqual((pair["reference"], pair["selected"]), (middle, last))
+            self.assertEqual(client.put(pin).json(), pair)
+            for invalid in (middle, video):
+                self.assertEqual(client.put(url + "/selection/" + invalid).status_code, 409)
+                self.assertEqual(client.patch(url + "/items/" + invalid, json={"rejected": True}).status_code, 409)
+            client.put(url + "/selection/" + first).raise_for_status()
+        with TestClient(self.app()) as client:
+            self.wait(client)
+            restored = client.get("/api/inbox").json()["review"]
+            self.assertEqual((restored["reference"], restored["selected"]), (middle, first))
+            result = client.patch(url + "/items/" + first + "?advance_on_reject=true", json={"rejected": True}).json()
+            self.assertEqual((result["reference"], result["selected"]), (middle, last))
+            cleared = client.delete(url + "/reference").json()
+            self.assertEqual(cleared["decisions"], {first: {"rejected": True}})
+            self.assertEqual(cleared["selected"], last)
+            client.put(url + "/selection/" + video).raise_for_status()
+            self.assertEqual(client.put(url + "/reference/" + video).status_code, 409)
+
     def test_review_draft_migration_media_and_abort(self):
         original = self.sample("IMG_20261003_090000.jpg", "red")
         self.sample("VID_20261003_100000.mpeg", "blue")

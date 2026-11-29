@@ -145,3 +145,49 @@ test("Day Grid restores the selected item when an earlier day arrives", async ({
   await page.getByRole("button", { name: "Confirm publication" }).click();
   await expect(page.getByText("1 pending")).toBeVisible();
 });
+
+test("a pinned reference stays fixed while candidate decisions and navigation are saved", async ({ page }) => {
+  const names = ["IMG_20080314_090000.jpg", "VID_20080314_090001.mp4", "IMG_20080314_090002.jpg", "IMG_20080314_090003.jpg"];
+  for (const [i, name] of names.entries()) {
+    execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", `color=c=${["orange", "purple", "brown", "gray"][i]}:s=96x64`,
+      "-frames:v", "1", "-threads", "1", "/tmp/pt2-test-input/" + name]);
+  }
+  await page.goto("/");
+  await page.getByRole("button", { name: "Scan again" }).click();
+  await page.getByRole("button", { name: /March.*2008/ }).click();
+  await page.getByRole("button", { name: "Start review · 4 items" }).click();
+  const ref = page.getByRole("figure", { name: "Pinned reference" });
+  const candidate = page.getByRole("figure", { name: "Reviewing" });
+  const thumb = (i: number) => page.getByRole("button", { name: new RegExp(names[i]) });
+  await thumb(2).click();
+  await page.getByRole("button", { name: "Pin as reference" }).click();
+  await expect(ref.getByRole("img", { name: names[2] })).toHaveJSProperty("naturalWidth", 96);
+  await expect(candidate).toContainText(names[3]);
+  await expect(thumb(2)).toBeDisabled();
+  await expect(thumb(1)).toHaveCount(0);
+  await page.keyboard.press("ArrowLeft");
+  await expect(candidate).toContainText(names[0]);
+  await page.keyboard.press("Delete");
+  await expect(candidate).toContainText(names[3]);
+  await page.keyboard.press("5");
+  await page.keyboard.press("Space");
+  await expect(candidate).toContainText("5 ★ · ♥ Favorite");
+  await expect(ref).toContainText("Keep");
+  await expect(thumb(0)).toContainText("Rejected");
+  await page.getByRole("button", { name: "Pin this candidate" }).click();
+  await expect(ref).toContainText(names[3]);
+  await expect(candidate).toContainText(names[2]);
+  await page.getByRole("button", { name: "Pause review" }).click();
+  await page.reload();
+  await page.getByRole("button", { name: "Resume review" }).click();
+  await expect(ref).toContainText("5 ★ · ♥ Favorite");
+  await expect(candidate).toContainText(names[2]);
+  await thumb(0).click();
+  await page.keyboard.press("Delete");
+  await expect(candidate).toContainText(names[0]);
+  await expect(page.getByText("4 to keep · 0 rejected")).toBeVisible();
+  await page.getByRole("button", { name: "Close comparison" }).click();
+  await expect(ref).toHaveCount(0);
+  await expect(thumb(1)).toBeVisible();
+  await page.getByRole("button", { name: "Abort review" }).click();
+});

@@ -219,6 +219,7 @@ function PhotoTriage() {
         <div className="empty"><p>No photos or videos found in the scanned folders.</p>
           <p>{scan.inputs.join(" · ")}</p><p>After your next transfer, choose <strong>Scan again</strong>.</p></div>}
       {reviewing && inbox && !publishing && <LargePreview review={review} items={inbox.items} saving={saving} error={error} select={select}
+        setReference={id => changeReview(`/api/reviews/${review.id}/reference${id ? "/" + id : ""}`, id ? "PUT" : "DELETE")}
         decide={(change, advanceOnReject) => changeReview(
           `/api/reviews/${review.id}/items/${review.selected}${advanceOnReject ? "?advance_on_reject=true" : ""}`, "PATCH", change)} />}
       {Array.from(groups, ([day, items]) => {

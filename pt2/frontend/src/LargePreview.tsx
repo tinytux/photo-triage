@@ -11,18 +11,38 @@ export type Item = {
 type Decision = { rejected: boolean; favorite: boolean; rating: number; year: string };
 export type Review = {
   id: string; first: string | null; last: string | null; ids: string[]; selected: string;
-  publication?: object; view: "inbox" | "review"; decisions: Record<string, Partial<Decision>>;
+  reference?: string | null; publication?: object; view: "inbox" | "review"; decisions: Record<string, Partial<Decision>>;
 };
 type Props = {
   review: Review; items: Item[]; saving: boolean; error: string;
   select: (id: string) => void; decide: (change: Partial<Decision>, advanceOnReject?: boolean) => void;
+  setReference: (id: string | null) => void;
 };
 
-export function LargePreview({ review, items, saving, error, select, decide }: Props) {
+function ReviewMedia({ reviewId, item }: { reviewId: string; item: Item }) {
+  return <Media name={item.name} kind={item.kind} source={`/api/reviews/${reviewId}/items/${item.id}/media`}
+    poster={item.preview ? `/api/inbox/${item.id}/preview` : undefined} />;
+}
+
+function ComparisonPane({ label, item, review }: { label: string; item: Item; review: Review }) {
+  const draft = review.decisions[item.id];
+  const rating = draft?.rating ?? item.rating;
+  return <figure aria-label={label}>
+    <figcaption><strong>{label}</strong><span>{draft?.rejected ? "Reject" : "Keep"}
+      {rating > 0 && ` · ${rating} ★`}{(draft?.favorite ?? item.favorite) && " · ♥ Favorite"}</span></figcaption>
+    <ReviewMedia key={item.id} reviewId={review.id} item={item} />
+    <div className="comparison-caption"><strong>{item.name}</strong><small>{item.captured?.replace("T", " ") ?? "Undated"}</small></div>
+  </figure>;
+}
+
+export function LargePreview({ review, items, saving, error, select, decide, setReference }: Props) {
   const strip = useRef<HTMLDivElement>(null);
-  const index = review.ids.indexOf(review.selected);
   const byId = new Map(items.map(item => [item.id, item]));
   const current = byId.get(review.selected);
+  const reference = review.reference ? byId.get(review.reference) : undefined;
+  const photos = review.ids.filter(id => byId.get(id)?.kind === "photo");
+  const candidates = reference ? photos.filter(id => id !== reference.id) : review.ids;
+  const index = candidates.indexOf(review.selected);
   const rejected = Object.values(review.decisions).filter(d => d.rejected).length;
 
   useEffect(() => {
@@ -36,10 +56,10 @@ export function LargePreview({ review, items, saving, error, select, decide }: P
 
   const decision = { rejected: false, favorite: current?.favorite ?? false, rating: current?.rating ?? 0, ...review.decisions[review.selected] };
   const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => { heading.current?.focus({ preventScroll: true }); }, [review.selected]);
+  useEffect(() => { heading.current?.focus({ preventScroll: true }); }, [review.selected, review.reference]);
   usePreviewKeys(!!current, saving, error, key => {
     if (key === "ArrowLeft" || key === "ArrowRight") {
-      const next = review.ids[index + (key === "ArrowLeft" ? -1 : 1)];
+      const next = candidates[index + (key === "ArrowLeft" ? -1 : 1)];
       if (next) select(next);
     } else if (key === " ") decide({ favorite: !decision.favorite });
     else if (key === "Delete") decide({ rejected: !decision.rejected }, !decision.rejected);
@@ -47,15 +67,21 @@ export function LargePreview({ review, items, saving, error, select, decide }: P
   });
   if (!current) return <p role="alert">The selected item is unavailable.</p>;
   return <section className="large-preview" aria-label="Large preview">
-    <div className="preview-heading"><h2 ref={heading} tabIndex={-1}>{current.name}</h2>
+    <div className="preview-heading"><h2 ref={heading} tabIndex={-1}>{reference ? "Compare photos" : current.name}</h2>
+      {current.kind === "photo" && photos.length > 1 && <div className="decision-controls">
+        <button className="secondary" disabled={saving} onClick={() => setReference(current.id)}>
+          {reference ? "Pin this candidate" : "Pin as reference"}</button>
+        {reference && <button className="secondary" disabled={saving} onClick={() => setReference(null)}>Close comparison</button>}
+      </div>}
       <strong aria-live="polite">{review.ids.length - rejected} to keep · {rejected} rejected</strong></div>
-    <Media key={current.id} name={current.name} kind={current.kind}
-      source={`/api/reviews/${review.id}/items/${current.id}/media`}
-      poster={current.preview ? `/api/inbox/${current.id}/preview` : undefined} />
+    {reference ? <div className="comparison-pair">
+      <ComparisonPane label="Pinned reference" item={reference} review={review} />
+      <ComparisonPane label="Reviewing" item={current} review={review} />
+    </div> : <ReviewMedia key={current.id} reviewId={review.id} item={current} />}
     <div className="decision-bar">
       <div role="group" aria-label="Review decisions" className="decision-controls">
         <button className="secondary reject" disabled={saving} aria-pressed={decision.rejected}
-          aria-keyshortcuts="Delete" onClick={() => decide({ rejected: !decision.rejected })}>{decision.rejected ? "Undo rejection" : "Reject"}</button>
+          aria-keyshortcuts="Delete" onClick={() => decide({ rejected: !decision.rejected }, !!reference && !decision.rejected)}>{decision.rejected ? "Undo rejection" : "Reject"}</button>
         <FavoriteRating favorite={decision.favorite} rating={decision.rating} saving={saving} decide={decide} />
         {!current.captured && !decision.rejected && <form key={current.id} className="decision-controls"
           onSubmit={event => {
@@ -70,21 +96,21 @@ export function LargePreview({ review, items, saving, error, select, decide }: P
         </form>}
       </div>
       <div className="decision-controls">
-        <button className="secondary" disabled={saving || index === 0} onClick={() => select(review.ids[index - 1])}>Previous</button>
-        <button className="secondary" disabled={saving || index === review.ids.length - 1} onClick={() => select(review.ids[index + 1])}>Next</button>
+        <button className="secondary" disabled={saving || index === 0} onClick={() => select(candidates[index - 1])}>Previous</button>
+        <button className="secondary" disabled={saving || index === candidates.length - 1} onClick={() => select(candidates[index + 1])}>Next</button>
       </div>
     </div>
-    <p className="film-mark">{shortcutHint} · Del {decision.rejected ? "Undo rejection" : index + 1 < review.ids.length ? "Reject and go to next" : "Reject"}</p>
+    <p className="film-mark">{shortcutHint} · Del {decision.rejected ? "Undo rejection" : index + 1 < candidates.length ? "Reject and go to next" : "Reject"}</p>
     <div className="filmstrip" aria-label="Review thumbnails" ref={strip}>
-      {review.ids.map(id => {
+      {(reference ? photos : review.ids).map(id => {
         const item = byId.get(id);
         if (!item) return null;
         const d = review.decisions[id];
-        const marks = [d?.rejected && "Rejected", !item.captured && !d?.rejected && (d?.year ?? "Needs year"),
+        const marks = [id === reference?.id && "Pinned", d?.rejected && "Rejected", !item.captured && !d?.rejected && (d?.year ?? "Needs year"),
           (d?.favorite ?? item.favorite) && "♥",
           (d?.rating ?? item.rating) > 0 && (d?.rating ?? item.rating) + "★"].filter(Boolean).join(" · ");
         return <button key={id} className="tile" title={item.name} aria-pressed={id === current.id}
-          aria-disabled={saving} onClick={() => select(id)}>
+          disabled={id === reference?.id} aria-disabled={saving || id === reference?.id} onClick={() => select(id)}>
           <span className="frame">
             {item.preview && <img loading="lazy" src={`/api/inbox/${id}/preview`} alt="" />}
             {item.kind === "video" && <span className="video">▶ Video</span>}
