@@ -4,6 +4,8 @@ import "./style.css";
 
 import { LargePreview, type Item, type Review } from "./LargePreview";
 
+import { PublicationPreview, type Publication } from "./PublicationPreview";
+
 type Inbox = { items: Item[]; selected: string | null; review: Review | null };
 type Scan = { running: boolean; added: number; checked: number; issues: number; messages: string[]; inputs: string[] };
 
@@ -27,6 +29,10 @@ const dateFormat = new Intl.DateTimeFormat(undefined, {
   weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC",
 });
 
+function dayLabel(day: string) {
+  return day === "Undated" ? day : dateFormat.format(new Date(day + "T12:00:00Z"));
+}
+
 const shortDate = new Intl.DateTimeFormat(undefined, {
   day: "numeric", month: "short", year: "numeric", timeZone: "UTC",
 });
@@ -39,6 +45,7 @@ function PhotoTriage() {
   const [inbox, setInbox] = useState<Inbox | null>(null);
   const [scan, setScan] = useState<Scan | null>(null);
   const [error, setError] = useState("");
+  const [summary, setSummary] = useState<Publication | null>(null);
   const [saving, setSaving] = useState(false);
   const [cycle, setCycle] = useState(0);
   const [draft, setDraft] = useState<string[]>([]);
@@ -46,6 +53,8 @@ function PhotoTriage() {
   const selectionVersion = useRef(0);
 
   const review = inbox?.review;
+  const currentSummary = summary?.review_id === review?.id ? summary : null;
+  const publishing = !!(currentSummary || review?.publication);
   const reviewing = review?.view === "review";
   const selected = reviewing ? review.selected : inbox?.selected;
   const [first, last = first] = [...draft].sort();
@@ -113,6 +122,29 @@ function PhotoTriage() {
     }
   }
 
+  async function publish(confirm: boolean) {
+    if (saving || !review) return;
+    setSaving(true);
+    setError("");
+    const url = `/api/reviews/${review.id}/publication`;
+    try {
+      if (confirm && summary) {
+        await request(url, "POST", { token: summary.token });
+        selectionVersion.current++;
+        setInbox(await json<Inbox>("/api/inbox"));
+        setSummary(null);
+      } else {
+        setSummary(await json<Publication>(url));
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Publication incomplete. Try again.");
+      setSummary(null);
+      setCycle(n => n + 1);
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function select(id: string) {
     if (reviewing) {
       await changeReview(`/api/reviews/${review.id}/selection/${id}`, "PUT");
@@ -135,7 +167,7 @@ function PhotoTriage() {
 
   const groups = new Map<string, Item[]>();
   let rangeCount = 0;
-  for (const item of reviewing ? [] : (inbox?.items ?? [])) {
+  for (const item of reviewing || publishing ? [] : (inbox?.items ?? [])) {
     const day = item.captured?.slice(0, 10) ?? "Undated";
     if (first && day !== "Undated" && day >= first && day <= last) rangeCount++;
     const group = groups.get(day);
@@ -147,21 +179,23 @@ function PhotoTriage() {
     <header><span>Photo Triage</span><span className="view">{reviewing ? "Large preview" : "Day Grid"}</span></header>
     <main>
       <div className="heading">
-        <div><h1>{reviewing ? "Review · " + rangeLabel(review.first, review.last) : "Review inbox"}</h1>
-          <p role="status">{needsInput ? "Waiting for an input folder" : scan?.running ? `Scanning inputs · ${scan.checked} checked` : scan
+        <div><h1>{publishing ? "Finish and publish" : reviewing ? "Review · " + rangeLabel(review.first, review.last) : "Review inbox"}</h1>
+          <p role="status">{publishing && review && "Review · " + rangeLabel(review.first, review.last) + " · "}{needsInput ? "Waiting for an input folder" : scan?.running ? `Scanning inputs · ${scan.checked} checked` : scan
             ? `Scan complete · ${scan.added} added` : "Opening inbox…"}</p></div>
         {!needsInput && <button className="scan" disabled={scan?.running && !error} onClick={rescan}>Scan again</button>}
       </div>
       {error && <p role="alert" className="notice">{error}</p>}
       {!!scan?.issues && <details className="notice"><summary>{scan.issues} scan {scan.issues === 1 ? "issue" : "issues"}</summary>
         <ul>{scan.messages.map((message, i) => <li key={i}>{message}</li>)}</ul></details>}
-      {inbox && !reviewing && <div className="total">{inbox.items.length} pending</div>}
-      {review ? <div className="range-tools">
+      {inbox && !reviewing && !publishing && <div className="total">{inbox.items.length} pending</div>}
+      {review && publishing ? <PublicationPreview summary={currentSummary} confirmed={!!review.publication}
+        saving={saving} publish={publish} back={() => setSummary(null)} dayLabel={dayLabel} /> : review ? <div className="range-tools">
         <div><strong>{reviewing ? "Saved place" : "Saved review · " + rangeLabel(review.first, review.last)}</strong>
           <p>Item {review.ids.indexOf(review.selected) + 1} of {review.ids.length}</p></div>
         <button className="scan" disabled={saving}
           onClick={() => changeReview(`/api/reviews/${review.id}/view/${reviewing ? "inbox" : "review"}`, "PUT")}>
           {reviewing ? "Pause review" : "Resume review"}</button>
+        {reviewing && <button className="scan" disabled={saving} onClick={() => publish(false)}>Finish and publish</button>}
         {reviewing && <button className="secondary" disabled={saving} title="Discard this review and all its draft decisions"
           onClick={() => changeReview(`/api/reviews/${review.id}`, "DELETE")}>Abort review</button>}
       </div> : groups.size > (groups.has("Undated") ? 1 : 0) && <div className="range-tools">
@@ -181,10 +215,10 @@ function PhotoTriage() {
       {inbox && !inbox.items.length && scan && !scan.running && !needsInput && !scan.issues &&
         <div className="empty"><p>No photos or videos found in the scanned folders.</p>
           <p>{scan.inputs.join(" · ")}</p><p>After your next transfer, choose <strong>Scan again</strong>.</p></div>}
-      {reviewing && inbox && <LargePreview review={review} items={inbox.items} saving={saving} select={select}
+      {reviewing && inbox && !publishing && <LargePreview review={review} items={inbox.items} saving={saving} select={select}
         decide={change => changeReview(`/api/reviews/${review.id}/items/${review.selected}`, "PATCH", change)} />}
       {Array.from(groups, ([day, items]) => {
-        const label = day === "Undated" ? day : dateFormat.format(new Date(day + "T12:00:00Z"));
+        const label = dayLabel(day);
         const inRange = !!first && day >= first && day <= last;
         return <section key={day} className={inRange ? "picked-day" : undefined}>
         <h2>{!review && day !== "Undated" ? <button className="day-pick" disabled={saving}

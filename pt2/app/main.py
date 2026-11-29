@@ -28,6 +28,10 @@ class ReviewRange(BaseModel):
     count: PositiveInt
 
 
+class PublishConfirmation(BaseModel):
+    token: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+
+
 class Rejection(BaseModel, extra="forbid"):
     rejected: StrictBool
 
@@ -41,13 +45,15 @@ class Rating(BaseModel, extra="forbid"):
 
 
 def create_app(frontend_directory: Path = FRONTEND_DIRECTORY, *, state: Path | None = None,
-               sources: list[Path] | None = None) -> FastAPI:
+               sources: list[Path] | None = None, archive: Path | None = None) -> FastAPI:
     if sources is None:
         configured = json.loads(os.environ.get("PT2_SOURCES", '["/sources/phone", "/sources/received"]'))
         if not isinstance(configured, list) or not all(isinstance(p, str) and Path(p).is_absolute() for p in configured):
             raise ValueError("PT2_SOURCES must be a JSON list of absolute input directories")
         sources = [Path(p) for p in configured]
-    inbox = Inbox(state or Path(os.environ.get("PT2_STATE", "/data")), sources)
+    if archive is None and os.environ.get("PT2_ARCHIVE"):
+        archive = Path(os.environ["PT2_ARCHIVE"])
+    inbox = Inbox(state or Path(os.environ.get("PT2_STATE", "/data")), sources, archive)
 
     @asynccontextmanager
     async def lifespan(app):
@@ -98,6 +104,18 @@ def create_app(frontend_directory: Path = FRONTEND_DIRECTORY, *, state: Path | N
         return FileResponse(path, media_type=mime, headers={
             "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; sandbox",
         })
+
+    @app.get("/api/reviews/{review_id}/publication")
+    def publication(review_id: str):
+        return inbox.publication_summary(review_id)
+
+    @app.post("/api/reviews/{review_id}/publication", status_code=204)
+    def publish_review(review_id: Annotated[str, PathParam(pattern=r"^[0-9a-f]{32}$")],
+                       confirmation: PublishConfirmation):
+        try:
+            inbox.finish(review_id, confirmation.token)
+        except (OSError, ValueError) as exc:
+            raise ReviewConflict(f"Publication incomplete. {exc}") from exc
 
     @app.delete("/api/reviews/{review_id}", status_code=204)
     def end_review(review_id: str):

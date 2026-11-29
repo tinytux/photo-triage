@@ -12,36 +12,12 @@ from threading import Event, Lock, Thread
 from uuid import uuid4
 
 from .media import PHOTOS, VIDEOS, capture_time, make_preview
-
-
-def sync_directory(path: Path):
-    fd = os.open(path, os.O_DIRECTORY)
-    try:
-        os.fsync(fd)
-    finally:
-        os.close(fd)
-
-
-def write_json(path: Path, value):
-    # A fixed temporary name is safe under the writer lock and reusable after a restart.
-    temporary = path.with_suffix(".tmp")
-    with temporary.open("w", encoding="utf-8") as stream:
-        json.dump(value, stream, indent=2, ensure_ascii=True)
-        stream.write("\n")
-        stream.flush()
-        os.fsync(stream.fileno())
-    os.replace(temporary, path)
-    sync_directory(path.parent)
+from . import publish
+from .publish import atomic_json as write_json, sync_dir as sync_directory
 
 
 def fingerprint(info):
     return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
-
-
-def created_time(path):
-    # GNU stat uses statx for birth time on Linux. "-" means the mount did not supply it.
-    value = subprocess.check_output(["stat", "-c", "%w", "--", str(path)], text=True).strip()
-    return None if value == "-" else value
 
 
 def capture_order(record):
@@ -53,9 +29,12 @@ class ReviewConflict(Exception):
 
 
 class Inbox:
-    def __init__(self, state: Path, sources: list[Path]):
+    def __init__(self, state: Path, sources: list[Path], archive: Path | None = None):
         self.state = state.resolve()
         self.sources = sources
+        self.archive = archive.resolve() if archive else None
+        self.history_dir = self.state / "history"
+        self.finalized = set()
         self.items = self.state / "items"
         self.staging = self.state / ".pt2-staging"
         self.mutex = Lock()
@@ -75,6 +54,8 @@ class Inbox:
         self.writer = (self.state / "writer.lock").open("a")
         try:
             fcntl.flock(self.writer, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self.history_dir.mkdir(exist_ok=True)
+            self.finalized = {p.stem for p in self.history_dir.glob("*.json") if len(p.stem) == 64}
             self.items.mkdir(exist_ok=True)
             self.staging.mkdir(exist_ok=True)
             for partial in self.staging.glob("item-*"):
@@ -83,7 +64,8 @@ class Inbox:
             sync_directory(self.state)
             for path in self.items.glob("*/item.json"):
                 record = json.loads(path.read_text())
-                self.records[record["id"]] = record
+                if record["id"] not in self.finalized:
+                    self.records[record["id"]] = record
             selection = self.state / "selection.json"
             if selection.exists():
                 self.selected = json.loads(selection.read_text())["id"]
@@ -161,6 +143,8 @@ class Inbox:
             digest = hashlib.file_digest(source, "sha256").hexdigest()
             if fingerprint(before) != fingerprint(path.lstat()):
                 raise ValueError("changed during scan")
+            if digest in self.finalized:
+                return False
             folder = self.items / digest
             known = self.records.get(digest)
             if known and str(path) in known["sources"]:
@@ -186,14 +170,13 @@ class Inbox:
                 copy.seek(0)
                 if hashlib.file_digest(copy, "sha256").hexdigest() != digest:
                     raise ValueError("copy verification failed")
-            birth = created_time(path)
             if fingerprint(before) != fingerprint(path.lstat()):
                 raise ValueError("changed during staging")
             captured, date_source = capture_time(original, path.name)
             record = {
                 "version": 1, "id": digest, "name": path.name, "sources": [str(path)],
                 "kind": "video" if path.suffix.lower() in VIDEOS else "photo",
-                "size": before.st_size, "modified_ns": before.st_mtime_ns, "created": birth,
+                "size": before.st_size, "modified_ns": before.st_mtime_ns,
                 "captured": captured, "date_source": date_source,
                 "preview": make_preview(original, pending / "preview.jpg"),
             }
@@ -249,6 +232,8 @@ class Inbox:
     def _check_review(self, review_id, digest=None):
         if not self.review or self.review["id"] != review_id:
             raise ReviewConflict("This review has ended. Open the current inbox.")
+        if self.review.get("publication"):
+            raise ReviewConflict("Publication was confirmed. Resume it to finish.")
         if digest is not None and digest not in self.review["ids"]:
             raise ReviewConflict("This item is outside the saved review.")
 
@@ -291,4 +276,98 @@ class Inbox:
                 return
             if self.review["id"] != review_id:
                 raise ReviewConflict("A different review is open.")
+            self._check_review(review_id)
             self._save_review(None)
+
+    def _archive_root(self):
+        if self.archive is None or not self.archive.is_dir():
+            raise ReviewConflict("Configure an existing yearly destination with PT2_ARCHIVE_DIR.")
+        if publish.archive_overlaps(self.archive, [self.state, *self.sources]):
+            raise ReviewConflict("Use a yearly destination separate from input and state directories.")
+        return self.archive
+
+    def _summary(self, archive):
+        stat = archive.stat()
+        return publish.summary(self.review, [stat.st_dev, stat.st_ino])
+
+    def publication_summary(self, review_id):
+        with self.mutex:
+            if not self.review or self.review["id"] != review_id:
+                raise ReviewConflict("The saved review changed.")
+            archive = self._archive_root()
+            frozen = self.review.get("publication")
+            data = frozen["summary"] if frozen else self._summary(archive)
+            blocker = None
+            if not frozen:
+                try:
+                    entries = publish.prepare_entries(self.review, self.records, archive)
+                    publish.preflight(archive, entries)
+                except (OSError, ValueError) as exc:
+                    blocker = str(exc)
+            # Send the ordered tiles and their decisions from the same snapshot as the token.
+            tiles = []
+            if not frozen:
+                for digest in self.review["ids"]:
+                    item = self.records[digest]
+                    tile = {key: item[key] for key in ("id", "name", "kind", "captured", "preview")}
+                    tile["rejected"] = self.review["decisions"].get(digest, {}).get("rejected", False)
+                    tiles.append(tile)
+            return {**data, "review_id": review_id, "items": tiles,
+                    "destination": os.getenv("PT2_ARCHIVE_LABEL") or str(archive),
+                    "blocker": blocker}
+
+    def finish(self, review_id, token):
+        # A scan may be reading or staging an original outside the state mutex.
+        # Wait for its completion before allowing the confirmed operation to remove triage files.
+        with self.mutex:
+            receipt = self.history_dir / ("review-" + review_id + ".json")
+            if not self.review or self.review["id"] != review_id:
+                if receipt.is_file() and json.loads(receipt.read_text())["token"] == token:
+                    return
+                raise ReviewConflict("The saved review changed.")
+            if self.worker.is_alive():
+                raise ReviewConflict("Wait for the current scan to finish and try again.")
+            archive = self._archive_root()
+            job = self.review.get("publication")
+            summary = job["summary"] if job else self._summary(archive)
+            if token != summary["token"]:
+                raise ReviewConflict("Review decisions changed. Check the summary again.")
+            if not job:
+                entries = publish.prepare_entries(self.review, self.records, archive)
+                publish.preflight(archive, entries)
+                scratch = Path(tempfile.mkdtemp(prefix=".pt2-publish-", dir=archive))
+                marker = uuid4().hex
+                write_json(scratch / "owner.json", marker)
+                sync_directory(archive)
+                job = {"summary": summary, "entries": entries, "scratch": scratch.name, "owner": marker}
+                self._save_review({**self.review, "publication": job})
+            scratch = archive / job["scratch"]
+            complete = all(e["id"] in self.finalized for e in job["entries"])
+            if not complete or scratch.exists():
+                if scratch.is_symlink() or not (scratch / "owner.json").is_file() or json.loads(
+                        (scratch / "owner.json").read_text()) != job["owner"]:
+                    raise ReviewConflict("Reconnect the original publication destination to resume.")
+            for entry in job["entries"]:
+                digest = entry["id"]
+                if digest not in self.finalized:
+                    if entry["action"] == "published":
+                        publish.publish_keeper(entry, self.items, archive, scratch)
+                    write_json(self.history_dir / (digest + ".json"), entry)
+                    self.finalized.add(digest)
+                self.records.pop(digest, None)
+                staged = self.items / digest
+                if staged.exists():
+                    shutil.rmtree(staged)
+                    sync_directory(self.items)
+                if scratch.is_dir():
+                    for suffix in ("", ".xmp"):
+                        (scratch / (digest + suffix)).unlink(missing_ok=True)
+            write_json(receipt, summary)
+            if self.selected in self.finalized:
+                write_json(self.state / "selection.json", {"id": None})
+                self.selected = None
+            self._save_review(None)
+            if scratch.exists():
+                (scratch / "owner.json").unlink()
+                scratch.rmdir()
+                sync_directory(archive)

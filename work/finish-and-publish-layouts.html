@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Photo Triage · Finish and publish layouts</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:16px/1.45 system-ui,sans-serif;color:#23362d;background:#faf9f5}
+nav{padding:12px clamp(15px,3vw,40px);background:#fff;border-bottom:1px solid #cbd2c8;display:flex;gap:9px;flex-wrap:wrap;align-items:center}
+nav strong{margin-right:8px}nav a,button,summary{font:inherit;cursor:pointer;color:inherit}nav a{padding:5px 10px;color:#314a3b;text-decoration:none;border-radius:5px}nav a[aria-current]{background:#e5eee4;box-shadow:inset 0 -2px #276447}
+.bar{display:flex;align-items:center;gap:24px;background:#293c33;color:#eff4eb;padding:9px clamp(15px,3vw,40px)}
+main{max-width:1560px;margin:auto;padding:clamp(14px,2.5vw,38px)}
+header,.strip,.actions,.footer,.counts{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1,h2,h3,p,figure{margin:0}h1,h2{font:normal clamp(28px,4vw,55px)/1.13 Georgia,serif;letter-spacing:-.035em}h2{font-size:clamp(24px,2.8vw,36px)}h3{font-size:18px}header{margin-bottom:20px}header p,.sub{color:#52655b;font-size:14px}
+button{padding:9px 14px;border-radius:6px;border:1px solid #9aaa9b;background:#fff}.primary,.scan{color:#fff;background:#245b45;border-color:#245b45}.actions{justify-content:flex-start;gap:7px}.strip,.rail{background:#e7eee4;border:1px solid #c5d0c3;border-radius:7px;padding:15px 18px}.strip p,.rail p{font-size:14px;margin-top:3px}details{margin-top:7px;font-size:13px}details code{overflow-wrap:anywhere}section{min-width:0}
+.columns,.withrail{display:grid;grid-template-columns:1fr 1fr;gap:25px;margin-top:18px}.withrail{grid-template-columns:minmax(0,1fr) minmax(215px,27%);align-items:start}
+.group h3,.daytitle{margin:0 0 8px}.reject h3{color:#854534}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.group{min-width:0}
+.thumb{display:block;position:relative;aspect-ratio:2.15;background:radial-gradient(circle at var(--sun) 29%,#fff2cf 0 5.5%,transparent 5.9%),linear-gradient(160deg,var(--sky),#f7e5c7);border-radius:4px;overflow:hidden}
+.thumb:before,.thumb:after{content:"";position:absolute;inset:15% -5% 0;background:var(--far);clip-path:polygon(0 73%,18% 37%,31% 60%,48% 8%,62% 44%,78% 24%,100% 70%,100% 100%,0 100%)}
+.thumb:after{inset:56% -4% 0;background:var(--near);clip-path:polygon(0 35%,22% 18%,39% 45%,60% 37%,81% 8%,100% 27%,100% 100%,0 100%)}
+.lake{--sun:20%;--sky:#b6d7df;--far:#9bafa2;--near:#6d9494}.ridge{--sun:74%;--sky:#ddbbb0;--far:#b3a194;--near:#776d79}.nearby:before{transform:scaleX(1.23) translateX(7%)}.nearby{--sun:44%}
+figcaption{display:flex;align-items:baseline;justify-content:space-between;gap:3px 8px;flex-wrap:wrap;font-size:14px;margin-top:4px}figcaption small{color:#52655b;font-size:12px}
+.flag{display:inline-block;border-radius:4px;padding:2px 6px;font-size:12px;font-weight:600;background:#e1ecdf;color:#27543c}.flag.no{color:#803b2c;background:#f5e2d9}.overlay{position:absolute;bottom:6px;left:6px;z-index:2}
+.rail h3{margin-bottom:12px}.rail .actions{margin-top:15px;align-items:stretch;flex-direction:column}.rail .counts{justify-content:flex-start;gap:6px;margin-bottom:12px}.rail details{margin-block:12px}.compact header{margin-bottom:15px}.contact{display:grid;gap:20px}
+.focus{display:grid;grid-template-columns:2fr 1fr;gap:24px;margin:14px 0 22px}.focus .reject .thumb{aspect-ratio:1.55}.focus .keep .thumb{aspect-ratio:1.75}.footer{border-top:1px solid #c7d0c4;padding-top:14px}.footer p{font-size:14px}.caption{margin:10px 0 0;color:#4d6155}
+#status:empty{display:none}#status{padding:10px 0;font-size:14px}.daytitle{font-size:15px;color:#52655b}
+@media(max-width:760px){.columns,.withrail,.focus{grid-template-columns:1fr;gap:18px}.rail .actions{flex-direction:row}.thumb,.focus .reject .thumb,.focus .keep .thumb{aspect-ratio:2.45}}
+@media(max-width:420px){nav{gap:3px}.actions button{font-size:14px}.grid{gap:8px}.strip,.rail{padding:12px}}
+</style>
+<nav aria-label="Wireframe alternatives"><strong>Wireframes</strong><a href="#groups">1 · Two groups</a><a href="#timeline">2 · Chronological grid</a><a href="#rejections">3 · Rejections first</a></nav>
+<div class="bar"><b>Photo Triage</b><span>Large preview</span></div>
+<main><div id="screen"></div><p id="status" role="status"></p></main>
+<script>
+const screenRoot=document.getElementById('screen');
+const statusLine=document.getElementById('status');
+const photos=[
+ {name:'IMG_0842.jpg',time:'09:14',scene:'lake',keep:true},
+ {name:'IMG_0843.jpg',time:'09:15',scene:'lake nearby',keep:false},
+ {name:'IMG_0881.jpg',time:'16:48',scene:'ridge',keep:false},
+ {name:'IMG_0882.jpg',time:'16:49',scene:'ridge nearby',keep:true}
+];
+const actions='<div class="actions"><button data-preview="back">Back to review</button><button class="primary" data-preview="confirm">Confirm publication</button></div>';
+const destination='<details><summary>Destination · year-folders/2022/</summary><code>…/work/day-grid-sample/year-folders/2022/</code></details>';
+const effects='<p>Keepers get XMP sidecars. Rejected triage copies are removed. Source files stay in place.</p>';
+function card(p,mark){return '<figure><div class="thumb '+p.scene+'" role="img" aria-label="Illustrative landscape thumbnail">'+(mark?'<span class="overlay flag '+(p.keep?'':'no')+'">'+(p.keep?'✓ Keep':'× Reject')+'</span>':'')+'</div><figcaption>'+p.name+'<small>'+p.time+'</small></figcaption></figure>'}
+function group(keep){return '<section class="group '+(keep?'keep':'reject')+'"><h3>'+(keep?'Keepers · 2':'Rejected · 2')+'</h3><div class="grid">'+photos.filter(p=>p.keep===keep).map(p=>card(p,false)).join('')+'</div></section>'}
+function header(title,line){return '<header><div><h1>'+title+'</h1><p>'+line+'</p></div><button class="scan" data-preview="scan">Scan again</button></header>'}
+const counts='<div class="counts"><span class="flag">✓ 2 to keep</span><span class="flag no">× 2 to reject</span></div>';
+const layouts={
+ groups:()=>header('Review · 31. Okt. 2022','Scan complete · 0 added')+'<div class="strip"><div><h3>Finish and publish</h3><p>2 to keep · 2 to reject</p>'+destination+'</div>'+actions+'</div><div class="columns">'+group(true)+group(false)+'</div><div class="caption">'+effects+'</div>',
+ timeline:()=>header('Finish and publish','Review · 31. Okt. 2022 · Scan complete · 0 added')+'<div class="withrail"><section><h3 class="daytitle">31. Okt. 2022 · Capture order</h3><div class="grid">'+photos.map(p=>card(p,true)).join('')+'</div></section><aside class="rail"><h3>Publication summary</h3>'+counts+destination+effects+actions+'</aside></div>',
+ rejections:()=>header('Finish and publish','Review · 31. Okt. 2022 · Scan complete · 0 added')+'<div class="focus">'+group(false)+group(true)+'</div><footer class="footer"><div><strong>2 to keep · 2 to reject</strong>'+destination+effects+'</div>'+actions+'</footer>'
+};
+function render(){const key=Object.hasOwn(layouts,location.hash.slice(1))?location.hash.slice(1):'groups';screenRoot.innerHTML=layouts[key]();statusLine.textContent='';document.querySelectorAll('nav a').forEach(a=>{if(a.hash==='#'+key)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')})}
+screenRoot.addEventListener('click',event=>{const action=event.target.closest('[data-preview]')?.dataset.preview;if(action)statusLine.textContent={back:'Wireframe preview · Returns to the editable review.',confirm:'Wireframe preview · Would publish two keepers and record two rejections.',scan:'Wireframe preview · A scan adds new items to the inbox. This review keeps its four items.'}[action]});
+window.addEventListener('hashchange',render);render();
+</script>
+</html>

@@ -54,3 +54,25 @@ img { width:100%; height:100%; object-fit:contain; position:absolute }
 .filmstrip { display:flex;gap:8px;overflow-x:auto;padding:4px }
 .filmstrip .tile { flex:0 0 110px }
 .film-mark { display:block;padding:0 .25rem .2rem;font-size:.75rem;color:#46584c }
+
+.publication-layout { display:grid;grid-template-columns:minmax(0,1fr) minmax(15rem,27%);gap:clamp(1rem,2vw,2rem);align-items:start;margin-top:1rem }
+.publication-day h2 { margin:0 0 .6rem }
+.publication-day + .publication-day { margin-top:1.4rem }
+.publication-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem }
+.publication-grid figure { margin:0;min-width:0 }
+.publication-grid .frame { aspect-ratio:2;border-radius:5px }
+.publication-grid figcaption { display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:.15rem .65rem;margin-top:.25rem;font-size:.88rem;overflow-wrap:anywhere }
+.publication-grid .video { inset:4px 4px auto auto }
+.outcome { position:absolute;bottom:6px;left:6px;padding:.15rem .5rem;border-radius:4px;background:#e3efe2;color:#205037;font-size:.8rem;font-weight:650 }
+.outcome.rejected { background:#f5dfd6;color:#783727 }
+.publication-summary { display:grid;gap:.75rem;padding:1rem;background:#e6efe5;border:1px solid #c4cfc3;border-radius:6px;overflow-wrap:anywhere }
+.publication-layout .publication-summary { position:sticky;top:1rem }
+.publication-summary h2,.publication-summary p { margin:0 }
+.publication-summary summary { cursor:pointer }
+.publication-summary code { font-size:.8rem }
+.publication-counts { font-weight:650 }
+.publication-recovery { max-width:34rem;margin-top:1rem }
+@media(max-width:740px) {
+  .publication-layout { grid-template-columns:1fr }
+  .publication-layout .publication-summary { position:static }
+}

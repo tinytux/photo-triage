@@ -6,7 +6,7 @@ Review a photo archive one year at a time in [Immich](https://immich.app/), eith
 
 The v2 app opens a local Day Grid of pending photos and videos. After PhotoSync finishes, start the app to scan both inputs recursively. Click a tile to save your place. Use **Scan again** after another transfer while the app is running.
 
-Select a day heading to review that day. Select a second heading to include the days between them, then choose **Start review** with the displayed item count. In **Large preview**, navigate with the filmstrip or **Previous** and **Next**. Mark or undo a rejection, set or clear stars, and toggle a favorite. Every edit saves immediately in the local review draft. Untouched items count as keepers. **Pause review** and **Resume review** let you switch views. A restart restores your last view and selection. Later arrivals appear in the inbox and can be reviewed in a later session. **Abort review** discards all edits in this review, including changes made before a pause. All items remain pending. Copying keepers to yearly folders and writing XMP sidecars are planned for **Finish and publish**.
+Select a day heading to review that day. Select a second heading to include the days between them, then choose **Start review** with the displayed item count. In **Large preview**, navigate with the filmstrip or **Previous** and **Next**. Mark or undo a rejection, set or clear stars, and toggle a favorite. Every edit saves immediately in the local review draft. Untouched items count as keepers. **Pause review** and **Resume review** let you switch views. A restart restores your last view and selection. Later arrivals appear in the inbox and can be reviewed in a later session. **Abort review** discards all edits in this review, including changes made before a pause. All items remain pending. **Finish and publish** shows the reviewed photos and videos in capture order, with a Keep or Reject label on every thumbnail. Check the counts and destination in the publication summary before confirming. Keepers get a verified original and an adjacent `.xmp` file in their capture-year folder. The app records completed keepers and rejections by content hash in local JSON. A later scan skips both, even under a new filename or after you manually remove a yearly copy. Choose **Resume publication** to retry a confirmed review after an interruption.
 
 For a first run with empty inputs and a persistent Docker volume, run these commands from the repository root:
 
@@ -23,11 +23,14 @@ To use your own folders, create a local `pt2/.env` with absolute host paths. For
 PT2_PHONE_DIR=/mnt/phone-uploads
 PT2_RECEIVED_DIR=/home/example/Pictures/received
 PT2_DATA_DIR=/home/example/Pictures/triage-inbox
+PT2_ARCHIVE_DIR=/home/example/Pictures/years
 PT2_USER=1000:1000
 PT2_TIMEZONE=UTC
 ```
 
 Create the state folder first. Use the numeric user and group from `id -u` and `id -g`. That user needs read access to the inputs and write access to the state directory. Keep the state directory separate from both inputs and the yearly keep folders. Keep using the same state directory across runs. The two inputs are mounted read-only. You can omit either input to use an empty folder for it.
+
+Set `PT2_ARCHIVE_DIR` to a separate, existing, writable directory when you want to publish. The app sets and verifies each keeper’s filesystem Modified time against the original input, down to the nanosecond. The yearly copy can have a new Created time. If the destination rounds the Modified time, the pre-publication check leaves the draft editable.
 
 The configured bind directories must exist for Docker to start. For a removable or intermittent share, bind a stable parent to `PT2_PHONE_DIR` and set `PT2_SOURCES='["/sources/phone/uploads", "/sources/received"]'` in `pt2/.env`, substituting the share’s relative path for `uploads`. The scanner reports an inaccessible input and the grid still opens staged media. An unmounted share that presents an empty directory scans as empty. If a host remount is invisible inside a running container, recreate the app after reconnecting with `docker compose -f pt2/compose.yaml up -d --force-recreate app`.
 

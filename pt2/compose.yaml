@@ -9,9 +9,16 @@ services:
     user: "${PT2_USER:-10001:10001}"
     environment:
       PT2_SOURCES: ${PT2_SOURCES:-["/sources/phone", "/sources/received"]}
+      PT2_ARCHIVE_LABEL: ${PT2_ARCHIVE_DIR:-}
+      PT2_ARCHIVE: ${PT2_ARCHIVE_DIR:+/archive}
       TZ: ${PT2_TIMEZONE:-UTC}
     volumes:
       - "${PT2_DATA_DIR:-inbox}:/data"
+      - type: bind
+        source: ${PT2_ARCHIVE_DIR:-./empty-input}
+        target: /archive
+        bind:
+          create_host_path: false
       - type: bind
         source: ${PT2_PHONE_DIR:-./empty-input}
         target: /sources/phone

@@ -1,0 +1,91 @@
+<style>
+#pt-publish-choices .pt-shell{--paper:light-dark(#faf9f5,#202824);--ink:light-dark(#24372e,#e6ede8);--edge:light-dark(#c9d0c7,#506058);--soft:light-dark(#eaf0e8,#35433b);--reject:light-dark(#803e31,#f4b6a0);color:var(--ink);background:var(--paper);font:15px/1.4 system-ui,sans-serif;min-height:565px}
+#pt-publish-choices .pt-shell *{box-sizing:border-box}
+#pt-publish-choices .pt-bar{background:#293d34;color:#faf9f5;padding:9px 20px;display:flex;align-items:center;gap:18px;font-size:13px}
+#pt-publish-choices .pt-bar b{font-size:15px}
+#pt-publish-choices .pt-content{padding:18px clamp(12px,3vw,32px);display:grid;gap:16px}
+#pt-publish-choices .pt-title{font:normal clamp(26px,4vw,38px)/1.15 Georgia,serif;color:var(--ink);margin:0}
+#pt-publish-choices .pt-meta{font-size:13px;margin:4px 0 0}
+#pt-publish-choices .pt-section{min-width:0}
+#pt-publish-choices .pt-section h3{font:500 17px/1.3 system-ui,sans-serif;color:var(--ink);margin:0 0 8px}
+#pt-publish-choices .pt-section[data-kind="reject"] h3{color:var(--reject)}
+#pt-publish-choices .pt-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(110px,100%),1fr));gap:10px}
+#pt-publish-choices .pt-split{display:grid;grid-template-columns:3fr 2fr;gap:20px}
+#pt-publish-choices .pt-split>.pt-section+section{border-inline-start:1px solid var(--edge);padding-inline-start:20px}
+#pt-publish-choices .pt-split .pt-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+#pt-publish-choices .pt-split [data-kind="reject"] .pt-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+#pt-publish-choices .pt-stack{display:grid;gap:16px}
+#pt-publish-choices button.pt-tile{display:grid;gap:3px;text-align:left;color:inherit;font:inherit;background:transparent;border:0;padding:0;min-width:0;align-content:start}
+#pt-publish-choices .pt-scene{width:100%;height:84px;display:block;position:relative;overflow:hidden;border-radius:4px;background:linear-gradient(165deg,var(--sky),var(--haze))}
+#pt-publish-choices .pt-scene:before,#pt-publish-choices .pt-scene:after{content:"";position:absolute;inset:19% -8% 0;background:var(--hill);clip-path:polygon(0 90%,15% 56%,30% 70%,53% 5%,67% 51%,76% 35%,100% 88%,100% 100%,0 100%)}
+#pt-publish-choices .pt-scene:after{inset:45% -10% 0;background:var(--near);clip-path:polygon(0 95%,18% 42%,33% 57%,54% 26%,70% 61%,88% 35%,100% 60%,100% 100%,0 100%)}
+#pt-publish-choices .lake{--sky:#87a8b9;--haze:#e1dfce;--hill:#819a94;--near:#4f7373}
+#pt-publish-choices .trail{--sky:#bccace;--haze:#f8ddae;--hill:#9a9a79;--near:#626f52}
+#pt-publish-choices .ridge{--sky:#c2a2ac;--haze:#f2bc90;--hill:#a18888;--near:#665b6c}
+#pt-publish-choices .pt-shift:before{transform:scaleX(1.16) translateX(-6%)}
+#pt-publish-choices .pt-file{font-size:12px;overflow-wrap:anywhere}
+#pt-publish-choices .pt-outcome,#pt-publish-choices .pt-video{position:absolute;z-index:1;left:5px;bottom:5px;padding:1px 5px;border-radius:3px;background:#f8f8f2;color:#234236;font:600 11px/1.55 system-ui,sans-serif}
+#pt-publish-choices .pt-outcome.rej{background:#fff1e9;color:#733a2f}
+#pt-publish-choices .pt-video{inset:5px 5px auto auto;background:#253831;color:#fff}
+#pt-publish-choices .pt-days .pt-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+#pt-publish-choices .pt-focus [data-kind="reject"] .pt-scene{height:130px}
+#pt-publish-choices .pt-focus [data-kind="reject"] .pt-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+#pt-publish-choices .pt-focus [data-kind="keep"] .pt-scene{height:63px}
+#pt-publish-choices .pt-footer{border-top:1px solid var(--edge);padding-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+#pt-publish-choices .pt-actions{display:flex;gap:6px;flex-wrap:wrap}
+#pt-publish-choices .pt-actions button{font:500 13px/1.3 system-ui,sans-serif;padding:8px 10px;border:1px solid var(--edge);background:var(--paper);color:var(--ink);border-radius:5px}
+#pt-publish-choices .pt-actions .pt-primary{background:#255840;color:#fff;border-color:#255840}
+#pt-publish-choices .pt-detail{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--ink);font-size:13px}
+#pt-publish-choices .pt-detail:empty{display:none}
+@media(max-width:600px){#pt-publish-choices .pt-split{grid-template-columns:1fr;gap:14px}#pt-publish-choices .pt-split>.pt-section+section{padding:0;border:0}#pt-publish-choices .pt-days .pt-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#pt-publish-choices .pt-shell{min-height:730px}}
+</style>
+<div id="pt-publish-choices" class="viz-carousel" aria-label="Finish and publish designs">
+<section data-variant="Side by side" aria-label="Side by side"></section>
+<section data-variant="Day Grid" aria-label="Day Grid" hidden></section>
+<section data-variant="Rejections first" aria-label="Rejections first" hidden></section>
+</div>
+<script>
+(()=>{
+ const root=document.getElementById("pt-publish-choices");
+ const media=[
+  ["Lake shore.jpg","lake",false,"09:14"],["Lake take 2.jpg","lake pt-shift",true,"09:15"],
+  ["Trailhead.jpg","trail",false,"10:20"],["Trail walk.mp4","trail pt-shift",false,"10:23"],
+  ["West ridge.jpg","ridge",false,"17:40"],["Ridge take 2.jpg","ridge pt-shift",true,"17:41"],
+  ["Last light.jpg","ridge",false,"18:05"]
+ ];
+ const ids=media.map((_,i)=>i), keep=ids.filter(i=>!media[i][2]), reject=ids.filter(i=>media[i][2]);
+ function tile(i,showOutcome){
+  const [name,scene,rejected,time]=media[i];
+  const outcome=rejected?"Reject":"Keep";
+  return '<button type="button" class="pt-tile" data-id="'+i+'" aria-label="'+name+', '+time+', '+outcome+'"><span class="pt-scene '+scene+'" aria-hidden="true">'+(name.endsWith(".mp4")?'<span class="pt-video">▶ Video</span>':'')+(showOutcome?'<span class="pt-outcome '+(rejected?'rej':'')+'">'+(rejected?'× Reject':'✓ Keep')+'</span>':'')+'</span><span class="pt-file">'+name+'</span></button>';
+ }
+ function group(title,indices,kind,labels=false){
+  return '<section class="pt-section" data-kind="'+kind+'"><h3>'+title+'</h3><div class="pt-grid">'+indices.map(i=>tile(i,labels)).join('')+'</div></section>';
+ }
+ const keepGrid=group('Keepers · 5',keep,'keep'), rejectGrid=group('Rejected · 2',reject,'reject');
+ const layouts=[
+  '<div class="pt-split">'+keepGrid+rejectGrid+'</div>',
+  '<div class="pt-stack pt-days">'+group('Friday, 18 September',ids.slice(0,4),'day',true)+group('Saturday, 19 September',ids.slice(4),'day',true)+'</div>',
+  '<div class="pt-stack pt-focus">'+rejectGrid+keepGrid+'</div>'
+ ];
+ Array.from(root.children).forEach((variant,index)=>{
+  variant.innerHTML='<article class="pt-shell"><div class="pt-bar"><b>Photo Triage</b><span>Review</span></div><div class="pt-content"><header><h2 class="pt-title">Finish and publish</h2><p class="pt-meta">18–19 September 2026 · 5 keepers · 2 rejected</p></header>'+layouts[index]+'<div class="pt-detail" role="status"></div><footer class="pt-footer"><span class="pt-meta">Publish keepers to <b>years/2026/</b></span><div class="pt-actions"><button type="button" data-action="back">Back to review</button><button type="button" class="pt-primary" data-action="confirm">Confirm publication</button></div></footer></div></article>';
+  const detail=variant.querySelector(".pt-detail");
+  variant.addEventListener("click",e=>{
+   const button=e.target.closest("button");
+   if(!button)return;
+   if(button.hasAttribute("data-id")){
+    const [name,,rejected,time]=media[Number(button.dataset.id)];
+    detail.textContent=name+' · '+time+' · '+(rejected?'Rejected · Original stays in its input folder.':'Keeper · Publishes with an XMP sidecar.');
+   }else{
+    detail.textContent=button.dataset.action==='back'?'Wireframe preview · Back to review opens your saved draft.':'Wireframe preview · Confirmation would publish 5 keepers and record 2 rejections.';
+   }
+  });
+  const state={names:true};
+  if(globalThis.Tweak){
+   const tweak=new Tweak({container:variant,onChange:()=>variant.querySelectorAll('.pt-file').forEach(el=>{el.hidden=!state.names})});
+   tweak.addToggle(state,'names',{label:'Show filenames'});
+  }
+ });
+})();
+</script>
