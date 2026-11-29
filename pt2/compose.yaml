@@ -9,6 +9,7 @@ services:
     user: "${PT2_USER:-10001:10001}"
     environment:
       PT2_SOURCES: ${PT2_SOURCES:-["/sources/phone", "/sources/received"]}
+      PT2_DEVICE_FOLDERS: ${PT2_DEVICE_FOLDERS:-}
       PT2_ARCHIVE_LABEL: ${PT2_ARCHIVE_DIR:-}
       PT2_ARCHIVE: ${PT2_ARCHIVE_DIR:+/archive}
       TZ: ${PT2_TIMEZONE:-UTC}

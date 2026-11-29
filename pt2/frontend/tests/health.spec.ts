@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { copyFileSync } from "node:fs";
+import { copyFileSync, mkdirSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 
 test("the built Day Grid opens the inbox", async ({ page }) => {
@@ -190,4 +190,36 @@ test("a pinned reference stays fixed while candidate decisions and navigation ar
   await expect(ref).toHaveCount(0);
   await expect(thumb(1)).toBeVisible();
   await page.getByRole("button", { name: "Abort review" }).click();
+});
+
+test("an inline burst starts its own fixed review with the chosen reference", async ({ page }) => {
+  const dir = "/tmp/pt2-test-input/burst-phone";
+  mkdirSync(dir, {recursive: true});
+  for (const second of ["01", "02", "03", "30"]) {
+    const path = dir + "/boat-" + second + ".jpg";
+    execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "color=navy:s=48x36", "-frames:v", "1", "-threads", "1", path]);
+    execFileSync("exiftool", ["-overwrite_original", "-DateTimeOriginal=2012:07:18 16:42:" + second, path]);
+  }
+  await page.goto("/");
+  await page.getByRole("button", {name: "Scan again"}).click();
+  const strip = page.getByRole("region", {name: "Burst of 3 photos"});
+  await expect(strip).toContainText("Test phone");
+  await strip.getByRole("button", {name: "Collapse"}).click();
+  await expect(strip.getByRole("button", {name: /boat-02/})).toHaveCount(0);
+  await page.getByRole("button", {name: /July.*2012/}).click();
+  await expect(page.getByRole("button", {name: "Start review · 4 items"})).toBeEnabled();
+  await strip.getByRole("button", {name: "Expand"}).click();
+  await strip.getByRole("button", {name: /boat-02/}).click();
+  await strip.getByRole("button", {name: "Compare 3 photos"}).click();
+  await expect(page.getByRole("figure", {name: "Pinned reference"})).toContainText("boat-02");
+  await expect(page.getByRole("figure", {name: "Reviewing"})).toContainText("boat-03");
+  await page.keyboard.press("Delete");
+  await page.getByRole("button", {name: "Pause review"}).click();
+  await expect(strip.getByRole("button", {name: /Compare/})).toHaveCount(0);
+  await strip.getByRole("button", {name: "Resume existing review"}).click();
+  await page.getByRole("button", {name: "Finish and publish"}).click();
+  await expect(page.getByText("2 to keep · 1 to reject")).toBeVisible();
+  await page.getByRole("button", {name: "Back to review"}).click();
+  await page.getByRole("button", {name: "Abort review"}).click();
+  await expect(strip.getByRole("button", {name: "Compare 3 photos"})).toBeVisible();
 });

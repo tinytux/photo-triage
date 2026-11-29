@@ -17,11 +17,28 @@ FILENAME_DATE = re.compile(
 )
 
 
-def capture_time(path: Path, filename: str) -> tuple[str | None, str | None]:
+def original_capture(value, subsecond):
+    # Date formatting can fill in missing clock fields. Preserve day-only precision.
+    match = re.fullmatch(r"(\d{4})[:-](\d{2})[:-](\d{2})(?:[ T](\d{2}:\d{2})(?::(\d{2}))?"
+                         r"(?:\.(\d+))?(?:Z|[+-]\d{2}:?\d{2})?)?", str(value).strip())
+    if not match:
+        raise ValueError("Unrecognized original capture time")
+    year, month, day, clock, second, fraction = match.groups()
+    date = f"{year}-{month}-{day}"
+    if second is None:
+        return datetime.fromisoformat(date).date().isoformat()
+    stamp = datetime.fromisoformat(f"{date}T{clock}:{second}").isoformat()
+    digits = str(subsecond or fraction or "").strip()
+    fraction = digits[:9].rstrip("0") if re.fullmatch(r"[0-9]+", digits) else ""
+    return stamp + "." + fraction if fraction else stamp
+
+
+def capture_metadata(path: Path, filename: str):
     try:
         result = subprocess.run(
             ["exiftool", "-json", "-api", "QuickTimeUTC=1", "-d", "%Y-%m-%dT%H:%M:%S",
-             *["-" + tag for tag in DATE_TAGS], "--", str(path)],
+             "-DateTimeOriginal#", *["-" + tag for tag in DATE_TAGS[1:]], "-SubSecTimeOriginal", "-SerialNumber", "-BodySerialNumber",
+             "-api", "structformat=jsonq", "--", str(path)],
             capture_output=True, timeout=30,
         )
         rows = json.loads(result.stdout)
@@ -29,7 +46,14 @@ def capture_time(path: Path, filename: str) -> tuple[str | None, str | None]:
             value = rows[0].get(tag)
             if value:
                 try:
-                    return datetime.fromisoformat(value).isoformat(), tag
+                    if tag == "DateTimeOriginal":
+                        stamp = original_capture(value, rows[0].get("SubSecTimeOriginal"))
+                    else:
+                        stamp = datetime.fromisoformat(value).isoformat()
+                    serial = str(rows[0].get("BodySerialNumber") or rows[0].get("SerialNumber") or "").strip()
+                    if not serial.strip("0") or serial.lower() in ("unknown", "none", "n/a"):
+                        serial = None
+                    return stamp, tag, serial
                 except ValueError:
                     continue
     except (subprocess.TimeoutExpired, ValueError, IndexError):
@@ -39,10 +63,10 @@ def capture_time(path: Path, filename: str) -> tuple[str | None, str | None]:
     if match:
         try:
             stamp = datetime(*(int(part or 0) for part in match.groups()))
-            return (stamp.isoformat() if match[4] else stamp.date().isoformat()), "filename"
+            return (stamp.isoformat() if match[4] else stamp.date().isoformat()), "filename", None
         except ValueError:
             pass
-    return None, None
+    return None, None, None
 
 
 def make_preview(original: Path, preview: Path) -> bool:

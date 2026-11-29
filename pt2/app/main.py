@@ -35,6 +35,11 @@ class UndatedReview(BaseModel, extra="forbid"):
     count: PositiveInt
 
 
+class BurstReview(BaseModel, extra="forbid"):
+    ids: Annotated[list[Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]], Field(min_length=3)]
+    reference: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+
+
 class ArchiveYear(BaseModel, extra="forbid"):
     year: Annotated[str, Field(pattern=r"^[1-9][0-9]{3}$")]
 
@@ -68,7 +73,12 @@ def create_app(frontend_directory: Path = FRONTEND_DIRECTORY, *, state: Path | N
         sources = [Path(p) for p in configured]
     if archive is None and os.environ.get("PT2_ARCHIVE"):
         archive = Path(os.environ["PT2_ARCHIVE"])
-    inbox = Inbox(state or Path(os.environ.get("PT2_STATE", "/data")), sources, archive)
+    folders = json.loads(os.environ.get("PT2_DEVICE_FOLDERS") or "{}")
+    if not isinstance(folders, dict) or not all(Path(p).is_absolute() and ".." not in Path(p).parts
+            and isinstance(label, str) and label.strip() for p, label in folders.items()):
+        raise ValueError("PT2_DEVICE_FOLDERS must map absolute container folders to phone names.")
+    inbox = Inbox(state or Path(os.environ.get("PT2_STATE", "/data")), sources, archive,
+                  {Path(p): label.strip() for p, label in folders.items()})
 
     @asynccontextmanager
     async def lifespan(app):
@@ -87,7 +97,9 @@ def create_app(frontend_directory: Path = FRONTEND_DIRECTORY, *, state: Path | N
         return JSONResponse(status_code=409, content={"detail": str(exc)})
 
     @app.post("/api/reviews")
-    def start_review(selection: ReviewRange | UndatedReview):
+    def start_review(selection: ReviewRange | UndatedReview | BurstReview):
+        if isinstance(selection, BurstReview):
+            return inbox.start_burst(selection.ids, selection.reference)
         if isinstance(selection, UndatedReview):
             return inbox.start_review(None, None, selection.count)
         if selection.last < selection.first:

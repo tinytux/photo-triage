@@ -11,7 +11,7 @@ export type Item = {
 type Decision = { rejected: boolean; favorite: boolean; rating: number; year: string };
 export type Review = {
   id: string; first: string | null; last: string | null; ids: string[]; selected: string;
-  reference?: string | null; publication?: object; view: "inbox" | "review"; decisions: Record<string, Partial<Decision>>;
+  burst?: boolean; reference?: string | null; publication?: object; view: "inbox" | "review"; decisions: Record<string, Partial<Decision>>;
 };
 type Props = {
   review: Review; items: Item[]; saving: boolean; error: string;

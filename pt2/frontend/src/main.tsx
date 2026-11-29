@@ -3,12 +3,13 @@ import { createRoot } from "react-dom/client";
 import "./style.css";
 
 import { LargePreview, type Item, type Review } from "./LargePreview";
+import { DayGrid, type Burst } from "./DayGrid";
 
 import { Trash } from "./Trash";
 import { YearAlbums } from "./YearAlbums";
 import { PublicationPreview, type Publication } from "./PublicationPreview";
 
-type Inbox = { items: Item[]; selected: string | null; review: Review | null };
+type Inbox = { items: Item[]; bursts: Burst[]; selected: string | null; review: Review | null };
 type Scan = { running: boolean; added: number; checked: number; issues: number; messages: string[]; inputs: string[] };
 
 async function request(url: string, method = "GET", body?: object): Promise<Response> {
@@ -56,6 +57,7 @@ function PhotoTriage() {
   const selectionVersion = useRef(0);
 
   const review = inbox?.review;
+  const reviewTitle = review && (review.burst ? "Burst review · " : "Review · ") + rangeLabel(review.first, review.last);
   const currentSummary = summary?.review_id === review?.id ? summary : null;
   const publishing = !!(currentSummary || review?.publication);
   const reviewing = review?.view === "review";
@@ -169,6 +171,7 @@ function PhotoTriage() {
   }
 
   const groups = new Map<string, Item[]>();
+  const burstByFirst = new Map(inbox?.bursts?.map(burst => [burst.ids[0], burst]));
   let rangeCount = 0;
   for (const item of reviewing || publishing ? [] : (inbox?.items ?? [])) {
     const day = item.captured?.slice(0, 10) ?? "Undated";
@@ -182,8 +185,8 @@ function PhotoTriage() {
 
     <main>
       <div className="heading">
-        <div><h1>{publishing ? "Finish and publish" : reviewing ? "Review · " + rangeLabel(review.first, review.last) : "Review inbox"}</h1>
-          <p role="status">{publishing && review && "Review · " + rangeLabel(review.first, review.last) + " · "}{needsInput ? "Waiting for an input folder" : scan?.running ? `Scanning inputs · ${scan.checked} checked` : scan
+        <div><h1>{publishing ? "Finish and publish" : reviewing ? reviewTitle : "Review inbox"}</h1>
+          <p role="status">{publishing && reviewTitle && reviewTitle + " · "}{needsInput ? "Waiting for an input folder" : scan?.running ? `Scanning inputs · ${scan.checked} checked` : scan
             ? `Scan complete · ${scan.added} added` : "Opening inbox…"}</p></div>
         {!needsInput && <button className="scan" disabled={scan?.running && !error} onClick={rescan}>Scan again</button>}
       </div>
@@ -224,27 +227,19 @@ function PhotoTriage() {
           `/api/reviews/${review.id}/items/${review.selected}${advanceOnReject ? "?advance_on_reject=true" : ""}`, "PATCH", change)} />}
       {Array.from(groups, ([day, items]) => {
         const label = dayLabel(day);
+        const bursts = items.flatMap(item => burstByFirst.get(item.id) ?? []);
         const inRange = !!first && day >= first && day <= last;
         return <section key={day} className={inRange ? "picked-day" : undefined}>
         <h2>{!review && day !== "Undated" ? <button className="day-pick" disabled={saving}
           aria-pressed={inRange} onClick={() => setDraft(current => current.length === 1 ? [current[0], day] : [day])}>
           {label}</button> : label}
-          <small>{items.length} {items.length === 1 ? "item" : "items"}</small>
+          <small>{items.length} {items.length === 1 ? "item" : "items"}{bursts.length > 0 && ` · ${bursts.length} ${bursts.length === 1 ? "burst" : "bursts"}`}</small>
           {!review && day === "Undated" && <button className="day-pick" disabled={saving}
             onClick={() => changeReview("/api/reviews", "POST", {undated: true, count: items.length})}>
             Review undated items</button>}</h2>
-        <div className="grid">{items.map(item => <button key={item.id} id={item.id}
-          className="tile" aria-pressed={selected === item.id} aria-disabled={saving}
-          title={item.name} onClick={() => select(item.id)}>
-          <span className="frame">{item.preview
-            ? <img loading="lazy" alt="" src={`/api/inbox/${item.id}/preview`} />
-            : <span className="placeholder">Preview unavailable</span>}
-            {item.kind === "video" && <span className="video">▶ Video</span>}
-          </span>
-          <strong>{item.name}</strong>
-          <span className="caption">{item.captured?.slice(11, 16) || (item.captured ? "Time unknown" : "Date unknown")}
-            {selected === item.id && <span>Selected</span>}</span>
-        </button>)}</div>
+        <DayGrid items={items} bursts={bursts} selected={selected} saving={saving} select={select}
+          compare={(ids, reference) => changeReview("/api/reviews", "POST", {ids, reference})}
+          resume={review ? () => changeReview(`/api/reviews/${review.id}/view/review`, "PUT") : undefined} />
       </section>; })}
     </main>
   </>;

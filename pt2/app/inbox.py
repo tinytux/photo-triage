@@ -11,7 +11,8 @@ from pathlib import Path
 from threading import Event, Lock, Thread
 from uuid import uuid4
 
-from .media import PHOTOS, VIDEOS, capture_time, make_preview
+from .bursts import find_bursts
+from .media import PHOTOS, VIDEOS, capture_metadata, make_preview
 from .trash import ArchiveTrash
 from . import publish
 from .publish import atomic_json as write_json, sync_dir as sync_directory
@@ -30,9 +31,10 @@ class ReviewConflict(Exception):
 
 
 class Inbox:
-    def __init__(self, state: Path, sources: list[Path], archive: Path | None = None):
+    def __init__(self, state: Path, sources: list[Path], archive: Path | None = None, device_folders=None):
         self.state = state.resolve()
         self.sources = sources
+        self.device_folders = sorted((device_folders or {}).items(), key=lambda entry: len(entry[0].parts), reverse=True)
         self.archive = archive.resolve() if archive else None
         self.history_dir = self.state / "history"
         self.trash = ArchiveTrash(self.state)
@@ -111,6 +113,7 @@ class Inbox:
 
     def scan(self):
         try:
+            self.enrich_staged_photos()
             for root in self.sources:
                 if (root / ".pt2-placeholder").is_file():
                     continue
@@ -143,6 +146,28 @@ class Inbox:
         finally:
             with self.mutex:
                 self.status["running"] = False
+
+    def enrich_staged_photos(self):
+        with self.mutex:
+            legacy = [r for r in self.records.values() if r["version"] == 1 and r["kind"] == "photo"
+                      and r["date_source"] == "DateTimeOriginal"]
+        for record in legacy:
+            if self.stop.is_set():
+                return
+            directory = self.items / record["id"]
+            original = directory / ("original" + Path(record["name"]).suffix.lower())
+            try:
+                stamp, tag, serial = capture_metadata(original, record["name"])
+                if tag != record["date_source"] or stamp[:19] != record["captured"][:19]:
+                    continue  # Keep the established date. Retry unavailable metadata on the next scan.
+                with self.mutex:
+                    current = self.records.get(record["id"])
+                    if current:
+                        updated = {**current, "version": 2, "captured": stamp, "camera_serial": serial}
+                        write_json(directory / "item.json", updated)
+                        self.records[record["id"]] = updated
+            except (OSError, ValueError, subprocess.SubprocessError) as exc:
+                self.report(exc)
 
     def stage(self, path):
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
@@ -187,12 +212,12 @@ class Inbox:
                     raise ValueError("copy verification failed")
             if fingerprint(before) != fingerprint(path.lstat()):
                 raise ValueError("changed during staging")
-            captured, date_source = capture_time(original, path.name)
+            captured, date_source, serial = capture_metadata(original, path.name)
             record = {
-                "version": 1, "id": digest, "name": path.name, "sources": [str(path)],
+                "version": 2, "id": digest, "name": path.name, "sources": [str(path)],
                 "kind": "video" if path.suffix.lower() in VIDEOS else "photo",
                 "size": before.st_size, "modified_ns": before.st_mtime_ns,
-                "captured": captured, "date_source": date_source,
+                "captured": captured, "date_source": date_source, "camera_serial": serial,
                 "preview": make_preview(original, pending / "preview.jpg"),
             }
             write_json(pending / "item.json", record)
@@ -214,7 +239,8 @@ class Inbox:
         fields = ("id", "name", "kind", "captured", "preview")
         items = [{**{k: r[k] for k in fields}, "rating": r.get("rating", 0),
                   "favorite": r.get("favorite", False)} for r in rows]
-        return {"items": items, "selected": selected, "review": review}
+        return {"items": items, "selected": selected, "review": review,
+                "bursts": find_bursts(rows, self.device_folders)}
 
     def select(self, digest):
         with self.mutex:
@@ -232,7 +258,8 @@ class Inbox:
     def start_review(self, first, last, count):
         with self.mutex:
             if self.review:
-                if (first, last, count) == (self.review["first"], self.review["last"], len(self.review["ids"])):
+                if not self.review.get("burst") and (first, last, count) == (
+                        self.review["first"], self.review["last"], len(self.review["ids"])):
                     return self.review
                 raise ReviewConflict("An existing review can be resumed from the inbox.")
             if first is None:
@@ -245,6 +272,22 @@ class Inbox:
             ids = [r["id"] for r in rows]
             return self._save_review({"id": uuid4().hex, "first": first, "last": last,
                                       "ids": ids, "selected": ids[0], "view": "review", "decisions": {}})
+
+    def start_burst(self, ids, reference):
+        with self.mutex:
+            if self.review:
+                if self.review.get("burst") and self.review["ids"] == ids:
+                    return self.review
+                raise ReviewConflict("Resume the existing review before starting another.")
+            rows = sorted(self.records.values(), key=capture_order)
+            if reference not in ids or not any(b["ids"] == ids for b in find_bursts(rows, self.device_folders)):
+                raise ReviewConflict("The burst changed. Check the updated strip and compare again.")
+            day = self.records[reference]["captured"][:10]
+            index = ids.index(reference)
+            candidate = ids[index + 1] if index + 1 < len(ids) else ids[index - 1]
+            return self._save_review({"id": uuid4().hex, "first": day, "last": day, "burst": True,
+                                      "ids": ids, "reference": reference, "selected": candidate,
+                                      "view": "review", "decisions": {}})
 
     def _check_review(self, review_id, digest=None):
         if not self.review or self.review["id"] != review_id:

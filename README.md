@@ -8,6 +8,8 @@ The v2 app opens a local Day Grid of pending photos and videos. After PhotoSync 
 
 Select a day heading to review that day. Select a second heading to include the days between them, then choose **Start review** with the displayed item count. In **Large preview**, navigate with the filmstrip or **Previous** and **Next**. Mark or undo a rejection, set or clear stars, and toggle a favorite. Every edit saves immediately in the local review draft. Untouched items count as keepers. **Pause review** and **Resume review** let you switch views. A restart restores your last view and selection. Later arrivals appear in the inbox and can be reviewed in a later session. **Abort review** discards all edits in this review, including changes made before a pause. All items remain pending. **Finish and publish** shows the reviewed photos and videos in capture order, with a Keep or Reject label on every thumbnail. Check the counts and destination in the publication summary before confirming. Keepers get a verified original and an adjacent `.xmp` file in their capture-year folder. The app records completed keepers and rejections by content hash in local JSON. A later scan skips both, even under a new filename or after you manually remove a yearly copy. Choose **Resume publication** to retry a confirmed review after an interruption.
 
+Day Grid shows consecutive shots from one phone in an expanded **Burst** strip when three or more photos fall within ten seconds and adjacent shots are at most two seconds apart. Select the photo to pin and choose **Compare N photos** to review just that burst. Selecting the day heading still includes all items on the day.
+
 In a review with two or more photos, choose **Pin as reference** to keep the current photo on the left. Use the filmstrip or arrow keys to compare other photos on the right. Stars, favorites, and **Del** act on the right-hand candidate. Choose **Pin this candidate** to make it the new reference, or **Close comparison** to return to single-item review. A paused review remembers both photos.
 
 For files without a capture date, choose **Review undated items** in Day Grid. Enter an **Archive year** for each keeper and choose **Assign year**. Rejected items need no year. Publication copies each keeper to its assigned year folder and preserves its original Modified time.
@@ -39,6 +41,14 @@ PT2_TIMEZONE=UTC
 ```
 
 Create the state folder first. Use the numeric user and group from `id -u` and `id -g`. That user needs read access to the inputs and write access to the state directory. Keep the state directory separate from both inputs and the yearly keep folders. Keep using the same state directory across runs. The two inputs are mounted read-only. You can omit either input to use an empty folder for it.
+
+For phones that omit a camera serial, identify their dedicated PhotoSync directories in `pt2/.env`. Use paths **inside the container**, for example:
+
+```dotenv
+PT2_DEVICE_FOLDERS='{"/sources/phone/phone-a":"Phone A","/sources/phone/phone-b":"Phone B"}'
+```
+
+If the entire phone mount belongs to one device, you can map `/sources/phone` itself. Leave shared directories unmapped. The strip also requires an embedded original capture time with seconds precision. [Grouping rules](docs/day-grid-bursts.md)
 
 Set `PT2_ARCHIVE_DIR` to a separate, existing, writable directory when you want to publish. The app sets and verifies each keeper’s filesystem Modified time against the original input, down to the nanosecond. The yearly copy can have a new Created time. If the destination rounds the Modified time, the pre-publication check leaves the draft editable.
 

@@ -16,6 +16,12 @@ button:focus-visible,summary:focus-visible { outline:3px solid #ba6829; outline-
 h2 { justify-content:flex-start; flex-wrap:wrap; margin:1.6rem 0 .65rem; font-size:1.14rem }
 small { font-weight:400; font-size:.82rem }
 .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(152px,100%),1fr)); gap:12px }
+.burst-strip { grid-column:1/-1;min-width:0;background:#e8efe5;border-left:3px solid #427558;border-radius:4px;padding:.75rem }
+.burst-heading,.burst-actions { display:flex;align-items:center;flex-wrap:wrap;gap:.6rem }
+.burst-heading { justify-content:space-between }
+.burst-heading small { display:block }
+.burst-strip .grid,.burst-actions { margin-top:.65rem }
+.burst-actions span { overflow-wrap:anywhere }
 .tile { min-width:0; padding:4px; border:1px solid #c4c9c0; border-radius:6px; background:white; color:inherit; text-align:left }
 .tile:hover,.tile[aria-pressed=true] { border-color:#245844 }
 .tile[aria-pressed=true] { box-shadow:0 0 0 2px #245844 }
