@@ -40,6 +40,20 @@ class BurstReview(BaseModel, extra="forbid"):
     reference: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 
 
+class DuplicateReference(BaseModel, extra="forbid"):
+    kind: Literal["pending", "published", "rejected"]
+    hash: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+
+
+class DuplicateSelection(BaseModel, extra="forbid"):
+    ids: Annotated[list[Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]], Field(min_length=1)]
+    reference: DuplicateReference
+
+
+class DuplicateReview(BaseModel, extra="forbid"):
+    duplicate_group: DuplicateSelection
+
+
 class ArchiveYear(BaseModel, extra="forbid"):
     year: Annotated[str, Field(pattern=r"^[1-9][0-9]{3}$")]
 
@@ -77,8 +91,14 @@ def create_app(frontend_directory: Path = FRONTEND_DIRECTORY, *, state: Path | N
     if not isinstance(folders, dict) or not all(Path(p).is_absolute() and ".." not in Path(p).parts
             and isinstance(label, str) and label.strip() for p, label in folders.items()):
         raise ValueError("PT2_DEVICE_FOLDERS must map absolute container folders to phone names.")
+    try:
+        max_hamming = int(os.environ.get("PT2_DUPLICATE_HAMMING_MAX") or "10")
+    except ValueError:
+        raise ValueError("PT2_DUPLICATE_HAMMING_MAX must be an integer between 0 and 64")
+    if not 0 <= max_hamming <= 64:
+        raise ValueError("PT2_DUPLICATE_HAMMING_MAX must be an integer between 0 and 64")
     inbox = Inbox(state or Path(os.environ.get("PT2_STATE", "/data")), sources, archive,
-                  {Path(p): label.strip() for p, label in folders.items()})
+                  {Path(p): label.strip() for p, label in folders.items()}, max_hamming=max_hamming)
 
     @asynccontextmanager
     async def lifespan(app):
@@ -97,9 +117,11 @@ def create_app(frontend_directory: Path = FRONTEND_DIRECTORY, *, state: Path | N
         return JSONResponse(status_code=409, content={"detail": str(exc)})
 
     @app.post("/api/reviews")
-    def start_review(selection: ReviewRange | UndatedReview | BurstReview):
+    def start_review(selection: ReviewRange | UndatedReview | BurstReview | DuplicateReview):
         if isinstance(selection, BurstReview):
             return inbox.start_burst(selection.ids, selection.reference)
+        if isinstance(selection, DuplicateReview):
+            return inbox.start_duplicate_review(selection.duplicate_group.ids, selection.duplicate_group.reference)
         if isinstance(selection, UndatedReview):
             return inbox.start_review(None, None, selection.count)
         if selection.last < selection.first:
@@ -243,6 +265,10 @@ def create_app(frontend_directory: Path = FRONTEND_DIRECTORY, *, state: Path | N
     @app.get("/api/inbox")
     def items():
         return inbox.snapshot()
+
+    @app.get("/api/duplicates")
+    def duplicates():
+        return {"groups": inbox.duplicate_groups()}
 
     @app.get("/api/scan")
     def scan_status():

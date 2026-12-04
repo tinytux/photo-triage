@@ -1,0 +1,189 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Duplicates view · wireframe variants (multi-copy scenario)</title>
+<style>
+#duplicates-view .demo { color-scheme:light dark;--paper:light-dark(#faf9f5,#222d26);--ink:light-dark(#22382c,#eaf2ea);--mute:light-dark(#536457,#bacbbb);--rule:light-dark(#bbc8b8,#516356);--wash:light-dark(#e8efe5,#324236);--accent:light-dark(#255940,#a4d8b7);--warn:light-dark(#8a4a12,#e0a35f);background:var(--paper);color:var(--ink);font:15px/1.45 system-ui,sans-serif;min-height:560px }
+#duplicates-view * { box-sizing:border-box }
+#duplicates-view .chrome { background:#283c32;color:#f4f7f0;padding:10px 18px;display:flex;align-items:center;gap:18px;flex-wrap:wrap }
+#duplicates-view .chrome nav { display:flex;gap:14px }
+#duplicates-view .chrome a { color:#d2ded3;text-decoration:none;font-size:.9em }
+#duplicates-view .chrome a[aria-current] { color:#fff;text-decoration:underline;text-underline-offset:3px }
+#duplicates-view .body { padding:clamp(12px,2.5vw,24px) }
+#duplicates-view h2 { margin:0;font:normal clamp(24px,4vw,36px)/1.1 Georgia,serif }
+#duplicates-view h3 { margin:0;font:600 1.02em system-ui }
+#duplicates-view .toolbar { display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px }
+#duplicates-view small,#duplicates-view .muted { color:var(--mute);font-size:.83em }
+#duplicates-view button { font:inherit;color:inherit;cursor:pointer }
+#duplicates-view .button { padding:5px 11px;border:1px solid var(--rule);border-radius:5px;background:var(--paper) }
+#duplicates-view .primary { background:var(--accent);color:var(--paper);border-color:var(--accent) }
+#duplicates-view button:focus-visible { outline:3px solid #c27538;outline-offset:2px }
+#duplicates-view img { display:block;width:100%;height:100%;object-fit:cover }
+#duplicates-view .frame { position:relative;aspect-ratio:1.6;border-radius:4px;overflow:hidden;background:var(--wash) }
+#duplicates-view .frame.placeholder::after { content:"No image available";position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);font-size:.85em }
+#duplicates-view .tag { position:absolute;top:5px;left:5px;padding:1px 7px;border-radius:3px;background:#25372eee;color:#fff;font-size:.75em }
+#duplicates-view .tag.warn { background:#7a3b12ee }
+#duplicates-view .tag.ref { background:#245844ee;left:auto;right:5px }
+#duplicates-view .more { position:absolute;bottom:5px;right:5px;padding:1px 7px;border-radius:3px;background:#25372ec9;color:#fff;font-size:.75em }
+#duplicates-view .tile { margin:0;border:1px solid var(--rule);border-radius:6px;padding:5px;background:var(--paper);color:var(--ink);text-align:left;min-width:0 }
+#duplicates-view .tile b { display:block;font-size:.88em;overflow-wrap:anywhere }
+#duplicates-view .tile .frame { margin-bottom:4px }
+#duplicates-view .strip { display:flex;gap:7px;flex-wrap:wrap;margin-top:8px }
+#duplicates-view .strip .tile { width:86px;padding:3px }
+#duplicates-view .strip .tile b { font-size:.72em }
+#duplicates-view .strip .tile small { font-size:.68em }
+/* Variant A: list rows */
+#duplicates-view .rows { list-style:none;margin:14px 0 0;padding:0;display:grid;gap:10px }
+#duplicates-view .row { display:grid;grid-template-columns:minmax(130px,180px) 26px minmax(130px,180px) 1fr auto;align-items:center;gap:10px;padding:9px 10px;border:1px solid var(--rule);border-radius:7px;background:var(--paper) }
+#duplicates-view .vs { color:var(--warn);font-weight:700;text-align:center }
+#duplicates-view .row .meta { min-width:0 }
+#duplicates-view .row .meta b { display:block;overflow-wrap:anywhere }
+@media(max-width:820px){ #duplicates-view .row { grid-template-columns:1fr 1fr } #duplicates-view .vs { display:none } #duplicates-view .row .meta { grid-column:1/-1 } }
+/* Variant B: pair cards */
+#duplicates-view .cards { display:grid;grid-template-columns:repeat(auto-fill,minmax(min(360px,100%),1fr));gap:12px;margin-top:14px }
+#duplicates-view .card { border:1px solid var(--rule);border-radius:7px;padding:10px;background:var(--paper);display:grid;gap:8px }
+#duplicates-view .card .pair { display:grid;grid-template-columns:1fr 1fr;gap:8px }
+#duplicates-view .card .actions { display:flex;justify-content:flex-end;gap:8px;align-items:center }
+/* Variant C: master detail */
+#duplicates-view .split { display:grid;grid-template-columns:minmax(240px,320px) 1fr;gap:14px;margin-top:14px;align-items:start }
+#duplicates-view .group-list { display:grid;gap:8px }
+#duplicates-view .group-list > button { display:grid;grid-template-columns:52px 1fr;gap:9px;align-items:center;text-align:left;padding:6px;border:1px solid var(--rule);border-radius:6px;background:var(--paper) }
+#duplicates-view .group-list > button[aria-pressed=true] { outline:2px solid var(--accent);outline-offset:-2px }
+#duplicates-view .group-list .frame { aspect-ratio:1.6 }
+#duplicates-view .detail { border:1px solid var(--rule);border-radius:7px;padding:12px;background:var(--paper) }
+#duplicates-view .detail .pair { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px }
+#duplicates-view .cand-list { display:flex;gap:7px;flex-wrap:wrap;margin-top:10px }
+#duplicates-view .cand-list button { width:96px;padding:3px;border:1px solid var(--rule);border-radius:5px;background:var(--paper);text-align:left }
+#duplicates-view .cand-list button[aria-pressed=true] { outline:2px solid var(--accent);outline-offset:-2px }
+#duplicates-view .cand-list .frame { aspect-ratio:1.6 }
+#duplicates-view .cand-list b { display:block;font-size:.72em;overflow-wrap:anywhere }
+#duplicates-view .detail .actions { display:flex;justify-content:flex-end;gap:8px;margin-top:10px;align-items:center }
+@media(max-width:820px){ #duplicates-view .split { grid-template-columns:1fr } }
+</style>
+<div class="viz-carousel" id="duplicates-view" aria-label="Duplicates view layout variants, multi-copy scenario">
+  <section data-variant="A · Group list rows" class="demo"></section>
+  <section data-variant="B · Pair cards" class="demo" hidden></section>
+  <section data-variant="C · Master detail" class="demo" hidden></section>
+</div>
+<script>
+(() => {
+  const root = document.getElementById("duplicates-view");
+  // Synthetic scenes; copies are drawn at decreasing resolutions to suggest
+  // differently resized messenger copies of the same photo.
+  function scene(seed) {
+    const c = document.createElement("canvas"); c.width = 420; c.height = 260;
+    const x = c.getContext("2d");
+    const sky = x.createLinearGradient(0, 0, 0, 150);
+    sky.addColorStop(0, seed ? "#b7c9d8" : "#aacbd2"); sky.addColorStop(1, "#f5dbb8");
+    x.fillStyle = sky; x.fillRect(0, 0, 420, 260);
+    x.fillStyle = "#ffeac0"; x.beginPath(); x.arc(330, 46, 18, 0, Math.PI * 2); x.fill();
+    x.fillStyle = seed ? "#5c6e52" : "#678a80";
+    x.beginPath(); x.moveTo(0, 130); x.lineTo(90, 70); x.lineTo(180, 120); x.lineTo(280, 60); x.lineTo(420, 120); x.lineTo(420, 150); x.lineTo(0, 150); x.closePath(); x.fill();
+    const water = x.createLinearGradient(0, 148, 0, 260); water.addColorStop(0, "#a8c0b1"); water.addColorStop(1, "#4f7e83");
+    x.fillStyle = water; x.fillRect(0, 148, 420, 112);
+    if (seed) { x.fillStyle = "#3f5a45"; x.beginPath(); x.moveTo(60, 260); x.lineTo(60, 90); x.lineTo(105, 150); x.lineTo(80, 148); x.lineTo(130, 205); x.lineTo(100, 200); x.lineTo(150, 260); x.closePath(); x.fill(); }
+    else { x.translate(210, 205); x.fillStyle = "#654a38"; x.fillRect(-2, -95, 4, 95); x.fillStyle = "#fbebca"; x.beginPath(); x.moveTo(-3, -92); x.lineTo(-4, -10); x.lineTo(-30, -10); x.closePath(); x.fill(); x.fillStyle = "#bc5d44"; x.beginPath(); x.moveTo(5, -80); x.lineTo(8, -10); x.lineTo(36, -12); x.closePath(); x.fill(); }
+    return c;
+  }
+  function asCopy(canvas, w) { // simulate resize: downscale to w, upscale back with low smoothing
+    const small = document.createElement("canvas"); small.width = w; small.height = Math.round(w * 260 / 420);
+    small.getContext("2d").drawImage(canvas, 0, 0, small.width, small.height);
+    const back = document.createElement("canvas"); back.width = 420; back.height = 260;
+    const bx = back.getContext("2d"); bx.imageSmoothingEnabled = true; bx.imageSmoothingQuality = "low";
+    bx.drawImage(small, 0, 0, 420, 260);
+    return back.toDataURL("image/jpeg", 0.7);
+  }
+  const boat = scene(0), pine = scene(1);
+  const img = src => '<img src="' + src + '" alt="Synthetic demo photo">';
+  const frame = (src, tags) => '<div class="frame' + (src ? "" : " placeholder") + '">' + (src ? img(src) : "") +
+    (tags || []).map(t => '<span class="tag' + (t.warn ? " warn" : t.ref ? " ref" : t.more ? " more" : "") + '">' + t.text + "</span>").join("") + "</div>";
+  const tile = (c, extra) => '<figure class="tile">' + frame(c.img, (c.tags || []).concat(extra || [])) +
+    "<b>" + c.name + "</b><small>" + c.sub + "</small></figure>";
+  const button = (id, text, primary) => '<button class="button' + (primary ? " primary" : "") + '" data-action="' + id + '">' + text + "</button>";
+  const chrome = '<div class="chrome"><b>Photo Triage</b><nav aria-label="Main navigation"><a href="#inbox">Review inbox</a><a href="#accepted-years">Accepted years</a><a href="#trash">Trash</a><a href="#duplicates" aria-current="page">Duplicates</a></nav><small>wireframe</small></div>';
+  const heading = v => '<div class="toolbar"><div><h2>Duplicates</h2><p class="muted">7 pending copies in 3 groups · matched by perceptual hash (≤ 10/64) · left pane = original (published keeper, else largest resolution) · a match is a suggestion, never auto-rejected</p></div>' + button("refresh", "Refresh") + "</div>";
+  // Multi-copy demo data. res/size shown in meta; dist = Hamming distance to reference.
+  const groups = [
+    { // three pending copies of a published 2022 keeper, different resolutions
+      copies: [
+        { name: "IMG-20260918-WA0012.jpg", sub: "Inbox · 18 Sep 2026 · WhatsApp · 1080×810 · 180 KB", img: asCopy(boat, 160), res: "1080×810", dist: 2 },
+        { name: "image-20261002-093011 (1).jpeg", sub: "Inbox · 2 Oct 2026 · Threema · 720×540 · 95 KB", img: asCopy(boat, 105), res: "720×540", dist: 3 },
+        { name: "IMG-20261105-mail.jpg", sub: "Inbox · 5 Nov 2026 · e-mail · 480×360 · 48 KB", img: asCopy(boat, 70), res: "480×360", dist: 5 },
+      ],
+      match: { kind: "published", name: "image-20221031-111716.jpeg", sub: "Accepted · 2022/ · 4000×3000 · 2.1 MB", img: boat.toDataURL("image/png"), res: "4000×3000" },
+    },
+    { // one copy of a previously rejected photo; no image retained
+      copies: [{ name: "IMG-20261012_184402.jpg", sub: "Inbox · 12 Oct 2026 · Signal · 1600×1200 · 640 KB", img: asCopy(pine, 240), res: "1600×1200", dist: 4 }],
+      match: { kind: "rejected", name: "IMG_20250301_114455.jpg", sub: "Rejected before · 3000×2000 · no image retained · Hamming 4/64", img: null, res: "3000×2000", warn: true },
+    },
+    { // pending-only group: three copies, reference = largest resolution among them
+      copies: [
+        { name: "20260529_151656.jpg", sub: "Inbox · 29 May 2026 · Phone A · 4000×3000 · 2.1 MB", img: pine.toDataURL("image/png"), res: "4000×3000", dist: 0 },
+        { name: "threema-20260529-151656221.jpg", sub: "Inbox · 29 May 2026 · Phone B · 1600×1200 · 700 KB", img: asCopy(pine, 240), res: "1600×1200", dist: 2 },
+        { name: "wa-20260530-091102.jpg", sub: "Inbox · 30 May 2026 · WhatsApp · 1080×810 · 180 KB", img: asCopy(pine, 160), res: "1080×810", dist: 3 },
+      ],
+      match: null,
+    },
+  ];
+  const area = res => res.split("×").reduce((a, n) => a * Number(n), 1);
+  const refOf = g => g.match && g.match.kind === "published" ? { ...g.match, tags: [{ text: "Reference · published" }] }
+    : g.match ? null // rejected match: no image pane
+    : { ...[...g.copies].sort((a, b) => area(b.res) - area(a.res))[0], tags: [{ text: "Reference · largest", ref: true }] };
+  const matchTile = g => {
+    if (!g.match) return null;
+    return tile({ img: g.match.img, name: g.match.name, sub: g.match.sub, tags: [{ text: g.match.kind === "published" ? "Published · 2022" : "Rejected", warn: g.match.warn }] });
+  };
+  const compareNote = '<span class="muted">Compare → fixed review with all pending copies as members</span>';
+
+  for (const [variant, section] of Array.from(root.children).entries()) {
+    if (location.protocol === "file:" && window === window.parent) section.hidden = false;
+    let sel = 0, cand = 1; // selected group / selected candidate copy
+    const renderList = () => heading() + '<ul class="rows">' + groups.map((g, gi) => {
+      const ref = refOf(g);
+      // Left cell: the reference — published/accepted match, else largest pending copy, else rejected placeholder.
+      const refCell = g.match ? matchTile(g) : (ref ? tile(ref, []) : '<figure class="tile"><div class="frame placeholder"></div><b>—</b><small>pending items</small></figure>');
+      // Right cell: the pending copies, first one visible with a "+N more" badge.
+      const rest = g.match ? g.copies : g.copies.filter(c => c !== ref);
+      const shown = rest.length ? rest : g.copies;
+      const copiesCell = tile(shown[0], [{ text: "Pending copy" }].concat(shown.length > 1 ? [{ text: "+" + (shown.length - 1) + " more", more: true }] : []));
+      const meta = '<span class="meta"><b>Possible copy · ' + g.copies.length + (g.copies.length === 1 ? " pending copy" : " pending copies") + "</b><small>" +
+        g.copies.map(c => c.res).join(" · ") + " · match: " + (g.match ? (g.match.kind === "published" ? "2022/" + g.match.name : "rejected " + g.match.name) : "pending items") + "</small></span>";
+      return '<li class="row">' + refCell + '<span class="vs" aria-hidden="true">≈</span>' + copiesCell + meta + '<span class="actions">' + compareNote + button("compare" + gi, "Compare", true) + "</span></li>";
+    }).join("") + "</ul>";
+    const renderCards = () => heading() + '<div class="cards">' + groups.map((g, gi) => {
+      const ref = refOf(g);
+      const left = g.match ? matchTile(g) : tile(ref, []);
+      const right = tile(g.copies[g.copies.length - 1], [{ text: "Pending copy" }]);
+      const strip = '<div class="strip">' + g.copies.map(c => tile(c, c === ref ? [{ text: "Ref", ref: true }] : [])).join("") + "</div>";
+      return '<article class="card"><h3>Possible copy · ' + g.copies.length + (g.copies.length === 1 ? " copy" : " copies") + " · best Hamming " + Math.min(...g.copies.map(c => c.dist)) + "/64</h3>" +
+        '<div class="pair">' + (left || right) + right + "</div>" + strip +
+        '<div class="actions">' + compareNote + button("compare" + gi, "Compare all", true) + "</div></article>";
+    }).join("") + "</div>";
+    const renderSplit = () => {
+      const g = groups[sel];
+      const ref = refOf(g);
+      const candCopy = g.copies[Math.min(cand, g.copies.length - 1)];
+      const list = '<div class="group-list" role="group" aria-label="Duplicate groups">' + groups.map((gg, gi) =>
+        '<button data-action="select' + gi + '" aria-pressed="' + (gi === sel) + '">' + frame(gg.copies[0].img) +
+        "<span><b>Group " + (gi + 1) + " · " + gg.copies.length + (gg.copies.length === 1 ? " copy" : " copies") + "</b><br><small>" + gg.copies[0].name + "</small></span></button>").join("") + "</div>";
+      const left = g.match && g.match.kind === "published" ? matchTile(g) : (ref ? tile(ref, []) : '<figure class="tile"><div class="frame placeholder"></div><b>Rejected match</b><small>' + g.match.name + "</small></figure>");
+      const right = tile(candCopy, [{ text: "Candidate" }]);
+      const cands = '<div class="cand-list" role="group" aria-label="Pending copies">' + g.copies.map((c, ci) =>
+        '<button data-action="cand' + ci + '" aria-pressed="' + (c === candCopy) + '">' + frame(c.img) + "<b>" + c.res + "</b><small>" + c.name + "</small></button>").join("") + "</div>";
+      return heading() + '<div class="split">' + list + '<div class="detail"><h3>Possible copy · group ' + (sel + 1) + "</h3>" +
+        '<div class="pair">' + left + right + "</div>" + cands +
+        '<p class="muted">Left = reference (published keeper, else largest resolution ' + (ref ? ref.res : "—") + '); right = candidate ' + (g.copies.indexOf(candCopy) + 1) + " of " + g.copies.length + "</p>" +
+        '<div class="actions">' + compareNote + button("compare", "Compare all", true) + "</div></div></div>";
+    };
+    const render = () => {
+      section.innerHTML = chrome + '<div class="body">' + (variant === 0 ? renderList() : variant === 1 ? renderCards() : renderSplit()) + "</div>";
+    };
+    section.addEventListener("click", e => {
+      const a = e.target.closest("[data-action]")?.dataset.action;
+      if (!a) return;
+      if (a.startsWith("select")) { sel = Number(a.slice(6)); cand = 0; render(); }
+      else if (a.startsWith("cand")) { cand = Number(a.slice(4)); render(); }
+    });
+    render();
+  }
+})();
+</script>

@@ -6,6 +6,7 @@ import { LargePreview, type Item, type Review } from "./LargePreview";
 import { DayGrid, type Burst } from "./DayGrid";
 
 import { Trash } from "./Trash";
+import { Duplicates } from "./Duplicates";
 import { YearAlbums } from "./YearAlbums";
 import { PublicationPreview, type Publication } from "./PublicationPreview";
 
@@ -57,7 +58,8 @@ function PhotoTriage() {
   const selectionVersion = useRef(0);
 
   const review = inbox?.review;
-  const reviewTitle = review && (review.burst ? "Burst review · " : "Review · ") + rangeLabel(review.first, review.last);
+  const reviewTitle = review?.duplicate ? "Duplicates review"
+    : review && (review.burst ? "Burst review · " : "Review · ") + rangeLabel(review.first, review.last);
   const currentSummary = summary?.review_id === review?.id ? summary : null;
   const publishing = !!(currentSummary || review?.publication);
   const reviewing = review?.view === "review";
@@ -249,6 +251,7 @@ function App() {
   const [view, setView] = useState(window.location.hash);
   const gallery = view === "#accepted-years";
   const trash = view === "#trash";
+  const dup = view === "#duplicates";
   useEffect(() => {
     const navigate = () => setView(window.location.hash);
     window.addEventListener("hashchange", navigate);
@@ -256,11 +259,12 @@ function App() {
   }, []);
   return <>
     <header><span>Photo Triage</span><nav aria-label="Main navigation">
-      <a href="#inbox" aria-current={!gallery && !trash ? "page" : undefined}>Review inbox</a>
+      <a href="#inbox" aria-current={!gallery && !trash && !dup ? "page" : undefined}>Review inbox</a>
       <a href="#accepted-years" aria-current={gallery ? "page" : undefined}>Accepted years</a>
+      <a href="#duplicates" aria-current={dup ? "page" : undefined}>Duplicates</a>
       <a href="#trash" aria-current={trash ? "page" : undefined}>Trash</a>
     </nav></header>
-    {trash ? <Trash /> : gallery ? <YearAlbums /> : <PhotoTriage />}
+    {trash ? <Trash /> : dup ? <Duplicates /> : gallery ? <YearAlbums /> : <PhotoTriage />}
   </>;
 }
 

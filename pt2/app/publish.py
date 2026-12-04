@@ -7,6 +7,8 @@ import shutil
 import tempfile
 from pathlib import Path
 
+from .media import PHASH_ALGO
+
 
 def storage_location(path, mounts):
     """Locate a bind-mounted directory within its underlying filesystem."""
@@ -98,6 +100,11 @@ def prepare_entries(review, records, archive):
         entry = {"id": digest, "name": item["name"], "sources": item["sources"],
                  "modified_ns": item["modified_ns"],
                  "review": review["id"], "action": "rejected"}
+        if item.get("phash"):
+            entry["phash_algo"] = item.get("phash_algo") or PHASH_ALGO
+            entry["phash"] = item["phash"]
+        if item.get("width") is not None:
+            entry["width"], entry["height"] = item["width"], item.get("height")
         if not decisions.get("rejected"):
             year = item["captured"][:4] if item["captured"] else decisions.get("year")
             if not year:

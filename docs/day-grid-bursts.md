@@ -2,6 +2,8 @@
 
 **Implemented on pt2.** Day Grid shows each burst as an expanded **Inline strip** in capture order. Collapse it to save space, or select a reference and compare its members. [Original layout alternatives](../work/day-grid-bursts.html)
 
+Bursts group *consecutive shots from one phone*; the separate [Duplicates view](day-grid-duplicates.md) groups *resized copies of the same photo* across days and devices by perceptual hash.
+
 ## What qualifies
 
 Treat a burst as a suggestion that consecutive shots are worth comparing. The grouping rule is **at least three photos from the same identified phone, at most two seconds between neighbors, spanning at most ten seconds from the first shot**. The thresholds are pilot values. Two-photo sequences remain available through ordinary Pinned reference.

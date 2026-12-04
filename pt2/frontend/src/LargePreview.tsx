@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import { FavoriteRating } from "./FavoriteRating";
 import { shortcutHint, usePreviewKeys } from "./previewKeys";
 import { Media } from "./Media";
+import type { DuplicateReference } from "./Duplicates";
 
 export type Item = {
   id: string; name: string; kind: "photo" | "video"; captured: string | null;
@@ -11,7 +12,8 @@ export type Item = {
 type Decision = { rejected: boolean; favorite: boolean; rating: number; year: string };
 export type Review = {
   id: string; first: string | null; last: string | null; ids: string[]; selected: string;
-  burst?: boolean; reference?: string | null; publication?: object; view: "inbox" | "review"; decisions: Record<string, Partial<Decision>>;
+  burst?: boolean; duplicate?: boolean; reference?: string | DuplicateReference | null; publication?: object;
+  view: "inbox" | "review"; decisions: Record<string, Partial<Decision>>;
 };
 type Props = {
   review: Review; items: Item[]; saving: boolean; error: string;
@@ -35,11 +37,38 @@ function ComparisonPane({ label, item, review }: { label: string; item: Item; re
   </figure>;
 }
 
+// A duplicate-group reference can live outside the review membership: a pending item,
+// a published keeper served read-only from its year folder, or a rejected original
+// whose bytes are gone (context only).
+function ExternalReferencePane({ label, review, reference }: { label: string; review: Review; reference: DuplicateReference }) {
+  let media;
+  if (reference.kind === "pending") {
+    media = <Media name={reference.name ?? ""} kind="photo"
+      source={`/api/reviews/${review.id}/items/${reference.hash}/media`}
+      poster={`/api/inbox/${reference.hash}/preview`} />;
+  } else if (reference.kind === "published") {
+    const url = `/api/albums/${reference.year}/media?name=${encodeURIComponent(reference.name ?? "")}`;
+    media = <Media name={reference.name ?? ""} kind="photo" source={url} poster={url + "&thumbnail=true"} />;
+  } else {
+    media = <div className="media-stage fallback"><span>Original was rejected · no image retained</span></div>;
+  }
+  return <figure aria-label={label}>
+    <figcaption><strong>{label}</strong>
+      <span>{reference.kind === "published" ? `Published · ${reference.year}/` : "Previously rejected"}</span></figcaption>
+    {media}
+    <div className="comparison-caption"><strong>{reference.name}</strong>
+      <small>{reference.kind === "pending" ? (reference.captured?.replace("T", " ") ?? "Undated") : "—"}</small></div>
+  </figure>;
+}
+
 export function LargePreview({ review, items, saving, error, select, decide, setReference }: Props) {
   const strip = useRef<HTMLDivElement>(null);
   const byId = new Map(items.map(item => [item.id, item]));
   const current = byId.get(review.selected);
-  const reference = review.reference ? byId.get(review.reference) : undefined;
+  const refObj = typeof review.reference === "object" && review.reference ? review.reference : undefined;
+  const refId = typeof review.reference === "string" ? review.reference : refObj?.hash ?? null;
+  const reference = refId ? byId.get(refId) : undefined;
+  const externalRef = refObj && !byId.get(refObj.hash) ? refObj : undefined;
   const photos = review.ids.filter(id => byId.get(id)?.kind === "photo");
   const candidates = reference ? photos.filter(id => id !== reference.id) : review.ids;
   const index = candidates.indexOf(review.selected);
@@ -56,7 +85,7 @@ export function LargePreview({ review, items, saving, error, select, decide, set
 
   const decision = { rejected: false, favorite: current?.favorite ?? false, rating: current?.rating ?? 0, ...review.decisions[review.selected] };
   const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => { heading.current?.focus({ preventScroll: true }); }, [review.selected, review.reference]);
+  useEffect(() => { heading.current?.focus({ preventScroll: true }); }, [review.selected, refId]);
   usePreviewKeys(!!current, saving, error, key => {
     if (key === "ArrowLeft" || key === "ArrowRight") {
       const next = candidates[index + (key === "ArrowLeft" ? -1 : 1)];
@@ -67,21 +96,23 @@ export function LargePreview({ review, items, saving, error, select, decide, set
   });
   if (!current) return <p role="alert">The selected item is unavailable.</p>;
   return <section className="large-preview" aria-label="Large preview">
-    <div className="preview-heading"><h2 ref={heading} tabIndex={-1}>{reference ? "Compare photos" : current.name}</h2>
+    <div className="preview-heading"><h2 ref={heading} tabIndex={-1}>{reference || externalRef ? "Compare photos" : current.name}</h2>
       {current.kind === "photo" && photos.length > 1 && <div className="decision-controls">
         <button className="secondary" disabled={saving} onClick={() => setReference(current.id)}>
           {reference ? "Pin this candidate" : "Pin as reference"}</button>
-        {reference && <button className="secondary" disabled={saving} onClick={() => setReference(null)}>Close comparison</button>}
+        {(reference || externalRef) && <button className="secondary" disabled={saving} onClick={() => setReference(null)}>Close comparison</button>}
       </div>}
       <strong aria-live="polite">{review.ids.length - rejected} to keep · {rejected} rejected</strong></div>
-    {reference ? <div className="comparison-pair">
-      <ComparisonPane label="Pinned reference" item={reference} review={review} />
+    {reference || externalRef ? <div className="comparison-pair">
+      {externalRef
+        ? <ExternalReferencePane label="Pinned reference" review={review} reference={externalRef} />
+        : reference && <ComparisonPane label="Pinned reference" item={reference} review={review} />}
       <ComparisonPane label="Reviewing" item={current} review={review} />
     </div> : <ReviewMedia key={current.id} reviewId={review.id} item={current} />}
     <div className="decision-bar">
       <div role="group" aria-label="Review decisions" className="decision-controls">
         <button className="secondary reject" disabled={saving} aria-pressed={decision.rejected}
-          aria-keyshortcuts="Delete" onClick={() => decide({ rejected: !decision.rejected }, !!reference && !decision.rejected)}>{decision.rejected ? "Undo rejection" : "Reject"}</button>
+          aria-keyshortcuts="Delete" onClick={() => decide({ rejected: !decision.rejected }, !!(reference || externalRef) && !decision.rejected)}>{decision.rejected ? "Undo rejection" : "Reject"}</button>
         <FavoriteRating favorite={decision.favorite} rating={decision.rating} saving={saving} decide={decide} />
         {!current.captured && !decision.rejected && <form key={current.id} className="decision-controls"
           onSubmit={event => {

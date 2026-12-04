@@ -1,4 +1,4 @@
-"""Local capture-date lookup and small Day Grid previews."""
+"""Local capture-date lookup, dimensions, perceptual hashes and small Day Grid previews."""
 import fcntl
 import json
 import os
@@ -6,6 +6,9 @@ import re
 import subprocess
 from datetime import datetime
 from pathlib import Path
+
+import imagehash
+from PIL import Image
 
 PHOTOS = set(".jpg .jpeg .jpe .png .webp .gif .bmp .tif .tiff .heic .heif .avif .dng".split())
 VIDEOS = set(".mp4 .mpeg .mpg .mov .m4v .mkv .webm .avi .mts .m2ts .3gp .wmv".split())
@@ -34,14 +37,20 @@ def original_capture(value, subsecond):
 
 
 def capture_metadata(path: Path, filename: str):
+    width = height = None
     try:
         result = subprocess.run(
             ["exiftool", "-json", "-api", "QuickTimeUTC=1", "-d", "%Y-%m-%dT%H:%M:%S",
              "-DateTimeOriginal#", *["-" + tag for tag in DATE_TAGS[1:]], "-SubSecTimeOriginal", "-SerialNumber", "-BodySerialNumber",
+             "-ImageWidth", "-ImageHeight",
              "-api", "structformat=jsonq", "--", str(path)],
             capture_output=True, timeout=30,
         )
         rows = json.loads(result.stdout)
+        try:
+            width, height = int(rows[0]["ImageWidth"]), int(rows[0]["ImageHeight"])
+        except (KeyError, TypeError, ValueError):
+            width = height = None
         for tag in DATE_TAGS:
             value = rows[0].get(tag)
             if value:
@@ -53,7 +62,7 @@ def capture_metadata(path: Path, filename: str):
                     serial = str(rows[0].get("BodySerialNumber") or rows[0].get("SerialNumber") or "").strip()
                     if not serial.strip("0") or serial.lower() in ("unknown", "none", "n/a"):
                         serial = None
-                    return stamp, tag, serial
+                    return stamp, tag, serial, width, height
                 except ValueError:
                     continue
     except (subprocess.TimeoutExpired, ValueError, IndexError):
@@ -63,10 +72,23 @@ def capture_metadata(path: Path, filename: str):
     if match:
         try:
             stamp = datetime(*(int(part or 0) for part in match.groups()))
-            return (stamp.isoformat() if match[4] else stamp.date().isoformat()), "filename", None
+            return (stamp.isoformat() if match[4] else stamp.date().isoformat()), "filename", None, width, height
         except ValueError:
             pass
-    return None, None, None
+    return None, None, None, width, height
+
+
+# 64-bit DCT perceptual hash via the imagehash library (Pillow), hash_size=8.
+PHASH_ALGO = "imagehash-phash-8"
+
+
+def perceptual_hash(path: Path):
+    """Versioned visual fingerprint of a photo, or None when Pillow cannot decode it."""
+    try:
+        with Image.open(path) as image:
+            return str(imagehash.phash(image))
+    except Exception:
+        return None
 
 
 def make_preview(original: Path, preview: Path) -> bool:

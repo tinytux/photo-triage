@@ -12,7 +12,8 @@ from threading import Event, Lock, Thread
 from uuid import uuid4
 
 from .bursts import find_bursts
-from .media import PHOTOS, VIDEOS, capture_metadata, make_preview
+from .duplicates import find_duplicate_groups
+from .media import PHOTOS, VIDEOS, PHASH_ALGO, capture_metadata, make_preview, perceptual_hash
 from .trash import ArchiveTrash
 from . import publish
 from .publish import atomic_json as write_json, sync_dir as sync_directory
@@ -31,14 +32,17 @@ class ReviewConflict(Exception):
 
 
 class Inbox:
-    def __init__(self, state: Path, sources: list[Path], archive: Path | None = None, device_folders=None):
+    def __init__(self, state: Path, sources: list[Path], archive: Path | None = None, device_folders=None,
+                 max_hamming: int = 10):
         self.state = state.resolve()
         self.sources = sources
         self.device_folders = sorted((device_folders or {}).items(), key=lambda entry: len(entry[0].parts), reverse=True)
         self.archive = archive.resolve() if archive else None
+        self.max_hamming = max_hamming
         self.history_dir = self.state / "history"
         self.trash = ArchiveTrash(self.state)
         self.finalized = set()
+        self.phash_index = []
         self.items = self.state / "items"
         self.staging = self.state / ".pt2-staging"
         self.mutex = Lock()
@@ -60,6 +64,16 @@ class Inbox:
             fcntl.flock(self.writer, fcntl.LOCK_EX | fcntl.LOCK_NB)
             self.history_dir.mkdir(exist_ok=True)
             self.finalized = {p.stem for p in self.history_dir.glob("*.json") if len(p.stem) == 64}
+            self.phash_index = []
+            for receipt in self.history_dir.glob("*.json"):
+                if len(receipt.stem) != 64:
+                    continue
+                try:
+                    entry = json.loads(receipt.read_text())
+                except (OSError, ValueError):
+                    continue
+                if entry.get("phash_algo") == PHASH_ALGO and entry.get("phash"):
+                    self.phash_index.append((int(entry["phash"], 16), entry))
             self.trash.open()
             self.finalized.update(r["hash"] for r in self.trash.entries.values())
             self.items.mkdir(exist_ok=True)
@@ -149,23 +163,30 @@ class Inbox:
 
     def enrich_staged_photos(self):
         with self.mutex:
-            legacy = [r for r in self.records.values() if r["version"] == 1 and r["kind"] == "photo"
-                      and r["date_source"] == "DateTimeOriginal"]
+            legacy = [r for r in self.records.values() if r["kind"] == "photo" and r["version"] < 3]
         for record in legacy:
             if self.stop.is_set():
                 return
             directory = self.items / record["id"]
             original = directory / ("original" + Path(record["name"]).suffix.lower())
             try:
-                stamp, tag, serial = capture_metadata(original, record["name"])
-                if tag != record["date_source"] or stamp[:19] != record["captured"][:19]:
-                    continue  # Keep the established date. Retry unavailable metadata on the next scan.
+                stamp, tag, serial, width, height = capture_metadata(original, record["name"])
+                phash = perceptual_hash(original)
                 with self.mutex:
                     current = self.records.get(record["id"])
-                    if current:
-                        updated = {**current, "version": 2, "captured": stamp, "camera_serial": serial}
-                        write_json(directory / "item.json", updated)
-                        self.records[record["id"]] = updated
+                    if not current:
+                        continue
+                    if current["version"] == 1:
+                        if not (tag == current["date_source"] == "DateTimeOriginal"
+                                and (stamp or "")[:19] == (current["captured"] or "")[:19]):
+                            continue  # Keep the established date. Retry unavailable metadata on the next scan.
+                        current = {**current, "version": 2, "captured": stamp, "camera_serial": serial}
+                    updated = {**current, "version": 3, "width": width, "height": height}
+                    if phash:
+                        updated["phash_algo"] = PHASH_ALGO
+                        updated["phash"] = phash
+                    write_json(directory / "item.json", updated)
+                    self.records[record["id"]] = updated
             except (OSError, ValueError, subprocess.SubprocessError) as exc:
                 self.report(exc)
 
@@ -212,14 +233,19 @@ class Inbox:
                     raise ValueError("copy verification failed")
             if fingerprint(before) != fingerprint(path.lstat()):
                 raise ValueError("changed during staging")
-            captured, date_source, serial = capture_metadata(original, path.name)
+            captured, date_source, serial, width, height = capture_metadata(original, path.name)
+            kind = "video" if path.suffix.lower() in VIDEOS else "photo"
+            phash = perceptual_hash(original) if kind == "photo" else None
             record = {
-                "version": 2, "id": digest, "name": path.name, "sources": [str(path)],
-                "kind": "video" if path.suffix.lower() in VIDEOS else "photo",
-                "size": before.st_size, "modified_ns": before.st_mtime_ns,
+                "version": 3, "id": digest, "name": path.name, "sources": [str(path)],
+                "kind": kind, "size": before.st_size, "modified_ns": before.st_mtime_ns,
                 "captured": captured, "date_source": date_source, "camera_serial": serial,
+                "width": width, "height": height,
                 "preview": make_preview(original, pending / "preview.jpg"),
             }
+            if phash:
+                record["phash_algo"] = PHASH_ALGO
+                record["phash"] = phash
             write_json(pending / "item.json", record)
             os.rename(pending, self.items / digest)
             sync_directory(self.items)
@@ -258,7 +284,7 @@ class Inbox:
     def start_review(self, first, last, count):
         with self.mutex:
             if self.review:
-                if not self.review.get("burst") and (first, last, count) == (
+                if not (self.review.get("burst") or self.review.get("duplicate")) and (first, last, count) == (
                         self.review["first"], self.review["last"], len(self.review["ids"])):
                     return self.review
                 raise ReviewConflict("An existing review can be resumed from the inbox.")
@@ -289,12 +315,42 @@ class Inbox:
                                       "ids": ids, "reference": reference, "selected": candidate,
                                       "view": "review", "decisions": {}})
 
+    def duplicate_groups(self):
+        with self.mutex:
+            return find_duplicate_groups(list(self.records.values()), self.phash_index, self.max_hamming)
+
+    def start_duplicate_review(self, ids, reference):
+        with self.mutex:
+            if self.review:
+                current = self.review.get("reference")
+                if (self.review.get("duplicate") and self.review["ids"] == list(ids)
+                        and isinstance(current, dict) and current.get("kind") == reference.kind
+                        and current.get("hash") == reference.hash):
+                    return self.review
+                raise ReviewConflict("An existing review can be resumed from the inbox.")
+            wanted = sorted(ids)
+            for group in find_duplicate_groups(list(self.records.values()), self.phash_index, self.max_hamming):
+                if (sorted(c["id"] for c in group["duplicates"]) == wanted
+                        and group["reference"]["kind"] == reference.kind
+                        and group["reference"]["hash"] == reference.hash):
+                    return self._save_review({"id": uuid4().hex, "first": None, "last": None, "duplicate": True,
+                                              "ids": list(ids), "reference": dict(group["reference"]),
+                                              "selected": ids[0], "view": "review", "decisions": {}})
+            raise ReviewConflict("The duplicate group changed. Refresh Duplicates and compare again.")
+
+    def _reference_hash(self):
+        reference = self.review.get("reference")
+        return reference.get("hash") if isinstance(reference, dict) else reference
+
     def _check_review(self, review_id, digest=None):
         if not self.review or self.review["id"] != review_id:
             raise ReviewConflict("This review has ended. Open the current inbox.")
         if self.review.get("publication"):
             raise ReviewConflict("Publication was confirmed. Resume it to finish.")
-        if digest is not None and digest not in self.review["ids"]:
+        reference = self.review.get("reference")
+        ref_pending = isinstance(reference, dict) and reference.get("kind") == "pending"
+        if (digest is not None and digest not in self.review["ids"]
+                and not (ref_pending and digest == self._reference_hash())):
             raise ReviewConflict("This item is outside the saved review.")
 
     def update_review(self, review_id, *, view=None, selected=None):
@@ -307,7 +363,7 @@ class Inbox:
 
     def _candidate_ids(self):
         reference = self.review.get("reference")
-        if not reference:
+        if not reference or isinstance(reference, dict):
             return self.review["ids"]
         return [i for i in self.review["ids"] if i != reference and self.records[i]["kind"] == "photo"]
 
@@ -317,10 +373,22 @@ class Inbox:
             if self.review["view"] != "review":
                 raise ReviewConflict("Resume the review before changing the reference.")
             previous = self.review.get("reference")
-            if digest == previous:
+            if digest == self._reference_hash():
                 return self.review
             if digest is None:
                 return self._save_review({**self.review, "reference": None})
+            if self.review.get("duplicate"):
+                # A duplicate review may re-pin any pending photo as the reference.
+                if digest not in self.review["ids"] or self.records[digest]["kind"] != "photo":
+                    raise ReviewConflict("Pin a pending photo of this review.")
+                record = self.records[digest]
+                reference = {"kind": "pending", "hash": digest, "name": record["name"],
+                             "captured": record["captured"], "width": record.get("width"),
+                             "height": record.get("height")}
+                index = self.review["ids"].index(digest)
+                candidate = self.review["ids"][index + 1] if index + 1 < len(self.review["ids"]) \
+                    else self.review["ids"][index - 1]
+                return self._save_review({**self.review, "reference": reference, "selected": candidate})
             photos = [i for i in self.review["ids"] if self.records[i]["kind"] == "photo"]
             if digest != self.review["selected"] or digest not in photos or len(photos) < 2:
                 raise ReviewConflict("Pin the selected photo in a review with at least two photos.")
@@ -494,6 +562,8 @@ class Inbox:
                         publish.publish_keeper(entry, self.items, archive, scratch)
                     write_json(self.history_dir / (digest + ".json"), entry)
                     self.finalized.add(digest)
+                    if entry.get("phash_algo") == PHASH_ALGO and entry.get("phash"):
+                        self.phash_index.append((int(entry["phash"], 16), entry))
                 self.records.pop(digest, None)
                 staged = self.items / digest
                 if staged.exists():

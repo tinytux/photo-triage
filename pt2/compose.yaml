@@ -3,6 +3,7 @@ name: photo-triage-pt2
 services:
   app:
     image: photo-triage-pt2:local
+    container_name: photo-triage-app
     build:
       context: .
       target: runtime
@@ -10,6 +11,7 @@ services:
     environment:
       PT2_SOURCES: ${PT2_SOURCES:-["/sources/phone", "/sources/received"]}
       PT2_DEVICE_FOLDERS: ${PT2_DEVICE_FOLDERS:-}
+      PT2_DUPLICATE_HAMMING_MAX: ${PT2_DUPLICATE_HAMMING_MAX:-}
       PT2_ARCHIVE_LABEL: ${PT2_ARCHIVE_DIR:-}
       PT2_ARCHIVE: ${PT2_ARCHIVE_DIR:+/archive}
       TZ: ${PT2_TIMEZONE:-UTC}
