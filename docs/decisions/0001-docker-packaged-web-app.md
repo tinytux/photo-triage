@@ -9,8 +9,8 @@ Photo Triage will be used a few times a year and maintained by coding agents. Th
 ## Decision
 
 - Use Python and FastAPI for the API and ordinary Python modules for media and publishing logic. Use React and TypeScript for the browser, with Vite to build static assets.
-- Package the compiled frontend and API in a single runtime image. Keep build and test tools in Docker build stages and use Compose as the entry point for running and checking v2. Commit dependency lockfiles and pin the base images.
-- Serve the UI and API from one origin. Publish the laptop port on loopback and keep v2's Compose project separate from the existing Immich workflow.
+- Package the compiled frontend and API in a single runtime image. Keep build and test tools in Docker build stages and use Compose as the entry point for running and checking the app. Commit dependency lockfiles and pin the base images.
+- Serve the UI and API from one origin. Publish the laptop port on loopback.
 
 ## Consequences
 

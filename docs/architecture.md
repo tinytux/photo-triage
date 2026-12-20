@@ -1,6 +1,6 @@
-# Photo Triage v2 architecture
+# Photo Triage architecture
 
-The laptop hosts one Compose project for v2. FastAPI serves the React Day Grid, Large preview, and inbox API from the same loopback address. One background thread scans on startup or when the reviewer clicks **Scan again**. The reviewer can browse staged items while the scan runs.
+The laptop hosts one Compose project. FastAPI serves the React Day Grid, Large preview, and inbox API from the same loopback address. One background thread scans on startup or when the reviewer clicks **Scan again**. The reviewer can browse staged items while the scan runs.
 
 ```mermaid
 flowchart LR
@@ -63,10 +63,10 @@ The archive holds the bytes under `.pt2-trash/<removal-id>/` on the same filesys
 
 ## Deployment and testing
 
-The host provides Docker Engine, Compose, and a browser. Node.js builds the frontend. Python serves the compiled assets and API. The separate checks image runs unit tests, TypeScript checking, and Playwright against the built application. The v2 CI workflow runs the same command as a local checkout.
+The host provides Docker Engine, Compose, and a browser. Node.js builds the frontend. Python serves the compiled assets and API. The separate checks image runs unit tests, TypeScript checking, and Playwright against the built application. The CI workflow runs the same command as a local checkout.
 
-See the [run and check commands](../README.md#photo-triage-v2) and the [stack and deployment decision](decisions/0001-docker-packaged-web-app.md).
+See the [run and check commands](../README.md#first-run) and the [stack and deployment decision](decisions/0001-docker-packaged-web-app.md).
 
 ## Workflow and remaining decisions
 
-PhotoSync delivers Android photos and videos to LAN SMB storage. The reviewer selects a fixed range in Day Grid, edits in Large preview, then pauses, aborts, or confirms publication. Later arrivals stay in the inbox for a separate pass. Yearly copies can have a new filesystem Created time. The laptop pilot verified publication of a disposable JPEG and MP4. Migration from Immich and Proxmox deployment remain future work. [Review workflow plan](local-photo-triage-plan.md)
+PhotoSync delivers Android photos and videos to LAN SMB storage. The reviewer selects a fixed range in Day Grid, edits in Large preview, then pauses, aborts, or confirms publication. Later arrivals stay in the inbox for a separate pass. Yearly copies can have a new filesystem Created time. The laptop pilot verified publication of a disposable JPEG and MP4. [Review workflow plan](local-photo-triage-plan.md)

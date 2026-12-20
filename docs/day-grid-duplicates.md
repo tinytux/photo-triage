@@ -21,4 +21,4 @@ A match is a suggestion that a pending photo may be a resized or recompressed co
 - `PT2_DUPLICATE_HAMMING_MAX` sets the Hamming limit (0–64, default 10). Calibrate it against real messenger copies before tightening it; a too-high limit merges unrelated photos into one group. Measured with synthetic `testsrc` media: resized to 1/2, 1/4 and 1/8 of the original the distance is 0, 2 and 10; an unrelated scene measures 26. Gradient patterns are unstable as fixtures and solid-color images hash-collide.
 - Grouping is derived on demand from the pending snapshot plus the receipt index; nothing is persisted per group. The confirmed review is saved by hash in the existing review journal.
 
-[Configuration example](../README.md#photo-triage-v2)
+[Configuration example](../README.md#configuration)
