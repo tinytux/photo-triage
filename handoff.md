@@ -4,7 +4,7 @@ For the next coding agent. Start here on a fresh checkout. The user reviews fami
 
 ## First five minutes
 
-1. Run `git status --short --branch` and `git log -8 --oneline --decorate`. The v2 baseline checked on 2026-11-30 was **branch `pt2`, commit `3c605e6` (`Handle bursts`)**. On another machine, `git log -1 3c605e6` will tell you whether that object is present.
+1. Run `git status --short --branch` and `git log -8 --oneline --decorate`. The v2 baseline checked on 2026-11-30 was commit `3c605e6` (`Handle bursts`), now on `main` after the full pt2 cutover. On another machine, `git log -1 3c605e6` will tell you whether that object is present.
 2. Read the repository instructions, accepted workflow, architecture, and stack decision. The workflow plan contains both the selected design and alternatives considered along the way. The **Accepted review interface** table records what shipped. [AGENTS.md](AGENTS.md) · [Workflow plan](docs/local-photo-triage-plan.md#accepted-review-interface) · [Architecture](docs/architecture.md) · [Stack decision](docs/decisions/0001-docker-packaged-web-app.md)
 3. Use source code, synthetic fixtures and aggregate counts in the agent session. Family photos, thumbnails, XMP, source paths and live decision records belong on the user's machines or LAN. This applies to tool output sent to a hosted coding model as well as to application features. The agent's own shell, browser, Docker access and approvals depend on its host. All project verification below works from the repository with Docker Engine and Compose.
 
@@ -54,7 +54,7 @@ docker compose -f pt2/compose.yaml run --build --rm checks
 docker compose -f pt2/compose.yaml run --build --rm checks python -m unittest discover -s tests -p 'test_publish.py' -v
 ```
 
-At the handoff baseline, the full suite passed 19 Python tests, TypeScript checking and 7 Playwright tests against the built application. The checks service uses disposable media and has no live media mounts. The host needs no Node, Python, ExifTool or FFmpeg installation. Keep base-image pins and both dependency lockfiles in sync with intentional upgrades. [Dockerfile](pt2/Dockerfile) · [Compose](pt2/compose.yaml) · [Backend tests](pt2/tests/) · [Browser tests](pt2/frontend/tests/)
+At the handoff baseline, the full suite passed 24 Python tests, TypeScript checking and 8 Playwright tests against the built application. The checks service uses disposable media and has no live media mounts. The host needs no Node, Python, ExifTool or FFmpeg installation. Keep base-image pins and both dependency lockfiles in sync with intentional upgrades. [Dockerfile](pt2/Dockerfile) · [Compose](pt2/compose.yaml) · [Backend tests](pt2/tests/) · [Browser tests](pt2/frontend/tests/)
 
 When applying a change to the configured laptop app is in scope, run `docker compose -f pt2/compose.yaml up -d --build --wait app`. With the default port, `curl -fsS http://127.0.0.1:8082/healthz` checks the running service. Startup automatically scans inputs. For UI verification, use the checks service or separate disposable inputs, state and archive. Publish, restore and Empty trash all change real files on the configured app.
 
