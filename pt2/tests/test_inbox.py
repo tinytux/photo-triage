@@ -215,6 +215,24 @@ class InboxTest(unittest.TestCase):
             self.assertTrue((self.state / "items" / movie / "original.mpeg").is_file())
             self.assertEqual(client.post("/api/reviews", json=selection).json()["decisions"], {})
 
+    def test_legacy_token_publication_job_is_discarded_on_load(self):
+        self.sample("IMG_20261003_090000.jpg", "red")
+        with TestClient(self.app()) as client:
+            self.wait(client)
+            review = client.post("/api/reviews", json={"first": "2026-10-03", "last": "2026-10-03", "count": 1}).json()
+        url = "/api/reviews/" + review["id"]
+        # Simulate a review journal from the token-confirmed build.
+        review["publication"] = {"summary": {"keep": 1, "reject": 0, "token": "ab" * 32},
+                                 "entries": [], "scratch": ".pt2-publish-legacy", "owner": "legacy"}
+        (self.state / "review.json").write_text(json.dumps(review))
+        with TestClient(self.app()) as client:
+            self.wait(client)
+            snapshot = client.get("/api/inbox").json()
+            self.assertIsNone(snapshot["review"])
+            self.assertEqual(len(snapshot["items"]), 1)
+            self.assertEqual(json.loads((self.state / "review.json").read_text()), None)
+            self.assertEqual(client.patch(f"{url}/items/{review['ids'][0]}", json={"rating": 2}).status_code, 409)
+
     def test_placeholder_and_configured_empty_input(self):
         for root in self.sources:
             (root / ".pt2-placeholder").touch()

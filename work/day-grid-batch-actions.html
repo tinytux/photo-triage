@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Photo Triage · Day Grid batch actions wireframe</title>
+<style>
+:root { color-scheme: light; --ink:#252b27; --quiet:#536059; --line:#c4c9c0; --paper:#fafaf5; --accent:#245844; --wash:#dfebe1; }
+* {box-sizing:border-box}
+body {margin:0;background:#edece5;color:var(--ink);font:16px/1.45 "Inter",system-ui,sans-serif}
+main {max-width:1240px;margin:auto;padding:26px clamp(12px,4vw,55px) 48px}
+h1,h2,h3,p {margin:0}
+h1,h2 {font:normal clamp(29px,4vw,43px)/1.15 Georgia,serif;letter-spacing:-.035em}
+button {font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:5px;padding:.42em .8em;cursor:pointer}
+button:hover {border-color:var(--accent)}
+button:focus-visible {outline:3px solid #b26127;outline-offset:3px}
+button[aria-pressed=true],.primary {background:var(--accent);color:#fff;border-color:var(--accent)}
+header,.toolbar,.row,.card-foot {display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+header {justify-content:space-between;margin-bottom:12px}
+.study-note {margin:8px 0 21px;max-width:80ch;color:var(--quiet)}
+.study-note b {color:var(--ink)}
+.app {background:var(--paper);border:1px solid #adb5aa;border-radius:10px;overflow:hidden;box-shadow:0 5px 18px #30382d0e}
+.bar {padding:10px 22px;background:#283b32;color:#fff;display:flex;justify-content:space-between;gap:12px;font-size:14px}
+.app-head {padding:19px 22px 15px;border-bottom:1px solid var(--line)}
+.title-row {display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.app h2 {font-size:32px}
+.toolbar {margin-top:13px;font-size:14px}
+.content {padding:18px 22px 22px}
+.day+.day {margin-top:20px}
+.day-head {display:flex;align-items:baseline;gap:10px;margin-bottom:8px}
+.day-head small {color:var(--quiet);font:12px/1.4 ui-monospace,monospace}
+.grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(128px,100%),1fr));gap:9px}
+.tile {position:relative;min-width:0;padding:3px;background:#fff;text-align:left}
+.tile[aria-selected=true] {outline:2px solid var(--accent)}
+.tile .check {position:absolute;top:6px;left:6px;width:20px;height:20px;border:2px solid #26352f66;border-radius:4px;background:#fffdf}
+.tile[aria-selected=true] .check {background:var(--accent);border-color:var(--accent)}
+.tile[aria-selected=true] .check::after {content:"✓";color:#fff;font:13px/18px system-ui,sans-serif;display:block;text-align:center}
+.card-foot {padding:5px 3px 2px;justify-content:space-between;gap:2px}
+.card-foot small {font:12px/1.4 ui-monospace,monospace;color:var(--quiet)}
+.fresh {color:var(--accent);font-weight:650}
+.scene {display:block;position:relative;overflow:hidden;aspect-ratio:16/10;background:var(--sky)}
+.scene::before,.scene::after {content:"";position:absolute;inset:0}
+.scene::before {background:var(--far);clip-path:polygon(0 75%,27% 37%,47% 62%,68% 23%,100% 66%,100% 100%,0 100%)}
+.scene::after {background:var(--near);clip-path:polygon(0 75%,32% 63%,61% 79%,100% 58%,100% 100%,0 100%)}
+.lake {--sky:#dee7e8;--far:#94aaa9;--near:#718f9b}
+.ridge {--sky:#e9dfcb;--far:#a89d84;--near:#787d68}
+.town {--sky:#e4d9d0;--far:#bc9b8e;--near:#957e70}
+.wood {--sky:#dbe0d4;--far:#a5b39b;--near:#768a76}
+.marker {position:absolute;bottom:5px;left:5px;background:#26352fee;color:#fff;font:12px/1.25 system-ui,sans-serif;border-radius:3px;padding:2px 5px}
+.batchbar {position:sticky;bottom:0;margin-top:16px;background:#283b32;color:#fff;border-radius:8px;padding:10px 16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:14px}
+.batchbar button {background:transparent;color:#fff;border-color:#ffffff55}
+.batchbar button:hover {border-color:#fff}
+.batchbar .primary {background:var(--accent);border-color:var(--accent)}
+.keys {display:flex;gap:14px;flex-wrap:wrap;margin-top:14px;font-size:13px;color:var(--quiet)}
+.keys b {font-family:ui-monospace,monospace;background:#fff;border:1px solid var(--line);border-radius:4px;padding:1px 6px;color:var(--ink)}
+.note {margin-top:14px;border:1px dashed var(--line);border-radius:8px;padding:12px 16px;background:#f1f2eb;font-size:14px}
+.note h3 {font-size:15px;margin-bottom:4px}
+@media(max-width:700px){.content{padding:14px 13px}.grid{grid-template-columns:repeat(auto-fill,minmax(min(112px,100%),1fr))}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Day Grid batch actions</h1><span class="muted">Multi-select tiles · reject/rate whole groups before opening a review</span></header>
+<p class="study-note">The Day Grid gains a selection mode: <b>Shift-click</b> or drag selects tiles across days, <b>Ctrl/Cmd-A</b>
+selects the visible day. A sticky action bar applies <b>Reject</b>, <b>1–5 stars</b>, or <b>Favorite</b> to all selected tiles in
+one write. Selected items can then be sent to a review with "Review selected (7)", or the whole day range review works as today.
+Decisions land in the same draft journal, so pause/abort/publish invariants are untouched.</p>
+
+<section class="app" aria-label="Day Grid batch actions wireframe">
+<div class="bar"><strong>Photo Triage</strong><span>Scan complete · 3 added this scan</span></div>
+<div class="app-head">
+  <div class="title-row">
+    <div><h2>Inbox</h2><p class="muted">24 pending · 3 added this scan</p></div>
+    <div class="row">
+      <button>Scan again</button>
+      <button>Duplicates</button>
+      <button class="primary">Start review</button>
+    </div>
+  </div>
+  <div class="toolbar">
+    <button aria-pressed="false">Select mode</button>
+    <button aria-pressed="true">All dates</button>
+    <button aria-pressed="false">Added this scan</button>
+  </div>
+</div>
+<div class="content">
+  <div class="day">
+    <div class="day-head"><h3>03 Oct 2026</h3><small>5 items · 3 selected</small><button>Select day</button></div>
+    <div class="grid" id="grid-oct"></div>
+  </div>
+  <div class="day">
+    <div class="day-head"><h3>11 Oct 2026</h3><small>3 items · 1 selected</small><button>Select day</button></div>
+    <div class="grid" id="grid-oct2"></div>
+  </div>
+  <div class="batchbar" role="toolbar" aria-label="Batch actions">
+    <strong>4 selected</strong>
+    <button class="primary">Reject 4</button>
+    <button>Star 3</button>
+    <button>Favorite</button>
+    <button>Clear</button>
+    <span style="flex:1"></span>
+    <button>Review selected (4)</button>
+    <button>Close</button>
+  </div>
+  <div class="keys">
+    <span><b>Shift-click</b> / drag: range select</span>
+    <span><b>Ctrl-A</b> select day</span>
+    <span><b>Del</b> reject selection</span>
+    <span><b>1–5</b> rate selection</span>
+    <span><b>Esc</b> close selection mode</span>
+  </div>
+  <div class="note">
+    <h3>Batch writes are one journal entry</h3>
+    <p class="muted">Rejecting 40 burst frames is a single atomic draft update, so pause/restart/abort behave exactly as with
+    one-at-a-time decisions. Batch actions never publish — they only pre-decide items that still go through the normal
+    confirm-and-publish screen.</p>
+  </div>
+</div>
+</section>
+</main>
+<script>
+const days = {
+  'grid-oct': [['10:21','wood',0,1],['10:22','wood',0,1],['10:23','wood',0,1],['11:02','lake',1,1],['16:40','town',0,0]],
+  'grid-oct2': [['14:04','town',0,0],['14:18','ridge',0,1],['14:28','ridge',0,0]]
+};
+for (const [gid, items] of Object.entries(days)) {
+  const grid = document.getElementById(gid);
+  grid.innerHTML = items.map(([t,s,vid,sel],i)=>
+    '<button class="tile" data-id="'+gid+'-'+i+'" aria-selected="'+!!sel+'" aria-label="'+
+      [(vid?'VID_':'IMG_')+(301+i)+(vid?'.mp4':'.jpg'),t,sel?'selected':''].join(' ')+'">'+
+      '<span class="check" aria-hidden="true"></span>'+
+      '<span aria-hidden="true" class="scene '+s+'">'+(vid?'<span class="marker">▶ 0:18</span>':'')+'</span>'+
+      '<span class="card-foot"><small>'+t+'</small>'+(i===4?'<small class="fresh">New</small>':'')+'</span></button>'
+  ).join('');
+  grid.addEventListener('click', e => {
+    const tile = e.target.closest('.tile');
+    if (tile) tile.setAttribute('aria-selected', tile.getAttribute('aria-selected') !== 'true');
+  });
+}
+</script>
+</body>
+</html>

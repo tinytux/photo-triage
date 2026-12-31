@@ -33,8 +33,7 @@ test("a resized copy of a published photo is offered as a possible duplicate", a
   } })).json();
   const summary = await (await request.get(`/api/reviews/${started.id}/publication`)).json();
   expect(summary.blocker).toBeNull();
-  const published = await request.post(`/api/reviews/${started.id}/publication`,
-    { data: { token: summary.token } });
+  const published = await request.post(`/api/reviews/${started.id}/publication`);
   expect(published.status(), "publication confirmed").toBe(204);
 
   // Messenger-style copy: same scene at a quarter of the resolution.
@@ -63,11 +62,14 @@ test("a resized copy of a published photo is offered as a possible duplicate", a
   await row.getByRole("button", { name: "Compare" }).click();
 
   await expect(page.getByRole("heading", { name: "Duplicates review" })).toBeVisible();
+  await expect(page.locator(".contact-sheet").getByText("1 to keep · 0 rejected")).toBeVisible();
+  // The reference is already pinned; Enter opens the comparison overlay on the sheet.
+  await page.keyboard.press("Enter");
   await expect(page.getByRole("figure", { name: "Pinned reference" })).toContainText(originalName);
   await expect(page.getByRole("figure", { name: "Pinned reference" })).toContainText("Published · 2024/");
-  await expect(page.getByText("1 to keep · 0 rejected")).toBeVisible();
   await page.keyboard.press("Delete");
-  await expect(page.getByText("0 to keep · 1 rejected")).toBeVisible();
+  await expect(page.locator(".overlay").getByText("0 to keep · 1 rejected")).toBeVisible();
+  await page.keyboard.press("Escape");
 
   await page.getByRole("button", { name: "Finish and publish" }).click();
   await page.getByRole("button", { name: "Confirm publication" }).click();

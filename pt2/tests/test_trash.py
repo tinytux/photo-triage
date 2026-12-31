@@ -117,14 +117,13 @@ class TrashTests(unittest.TestCase):
             self.wait_scan(api)
             session = api.post("/api/reviews", json={"first":"2026-09-20","last":"2026-09-20","count":1}).json()
             publication = "/api/reviews/" + session["id"] + "/publication"
-            token = api.get(publication).json()["token"]
-            api.post(publication, json={"token":token}).raise_for_status()
+            api.post(publication).raise_for_status()
             appended = Path(str(self.path) + ".xmp")
             saved = appended.read_bytes()
             receipt = (self.state / "history" / (self.digest + ".json")).read_bytes()
             args = self.remove_args(api)
             api.post("/api/albums/2026/trash", params=args).raise_for_status()
-            api.post(publication, json={"token":token}).raise_for_status()
+            api.post(publication).raise_for_status()
             self.assertFalse(self.path.exists())
             self.assertFalse(appended.exists())
             api.post("/api/trash/" + args["v"] + "/restore").raise_for_status()

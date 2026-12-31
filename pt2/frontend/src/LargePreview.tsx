@@ -9,7 +9,7 @@ export type Item = {
   id: string; name: string; kind: "photo" | "video"; captured: string | null;
   preview: boolean; rating: number; favorite: boolean;
 };
-type Decision = { rejected: boolean; favorite: boolean; rating: number; year: string };
+export type Decision = { rejected: boolean; favorite: boolean; rating: number; year: string };
 export type Review = {
   id: string; first: string | null; last: string | null; ids: string[]; selected: string;
   burst?: boolean; duplicate?: boolean; reference?: string | DuplicateReference | null; publication?: object;
@@ -18,7 +18,7 @@ export type Review = {
 type Props = {
   review: Review; items: Item[]; saving: boolean; error: string;
   select: (id: string) => void; decide: (change: Partial<Decision>, advanceOnReject?: boolean) => void;
-  setReference: (id: string | null) => void;
+  setReference: (id: string | null) => void; onClose?: () => void;
 };
 
 function ReviewMedia({ reviewId, item }: { reviewId: string; item: Item }) {
@@ -61,7 +61,7 @@ function ExternalReferencePane({ label, review, reference }: { label: string; re
   </figure>;
 }
 
-export function LargePreview({ review, items, saving, error, select, decide, setReference }: Props) {
+export function LargePreview({ review, items, saving, error, select, decide, setReference, onClose }: Props) {
   const strip = useRef<HTMLDivElement>(null);
   const byId = new Map(items.map(item => [item.id, item]));
   const current = byId.get(review.selected);
@@ -87,16 +87,18 @@ export function LargePreview({ review, items, saving, error, select, decide, set
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus({ preventScroll: true }); }, [review.selected, refId]);
   usePreviewKeys(!!current, saving, error, key => {
-    if (key === "ArrowLeft" || key === "ArrowRight") {
+    if (key === "Escape" && onClose) onClose();
+    else if (key === "ArrowLeft" || key === "ArrowRight") {
       const next = candidates[index + (key === "ArrowLeft" ? -1 : 1)];
       if (next) select(next);
     } else if (key === " ") decide({ favorite: !decision.favorite });
     else if (key === "Delete") decide({ rejected: !decision.rejected }, !decision.rejected);
     else decide({ rating: Number(key) });
-  });
+  }, undefined, ["Escape"]);
   if (!current) return <p role="alert">The selected item is unavailable.</p>;
-  return <section className="large-preview" aria-label="Large preview">
+  const sheet = <section className="large-preview" aria-label="Large preview">
     <div className="preview-heading"><h2 ref={heading} tabIndex={-1}>{reference || externalRef ? "Compare photos" : current.name}</h2>
+      {onClose && <button className="secondary" disabled={saving} onClick={onClose}>Close · Esc</button>}
       {current.kind === "photo" && photos.length > 1 && <div className="decision-controls">
         <button className="secondary" disabled={saving} onClick={() => setReference(current.id)}>
           {reference ? "Pin this candidate" : "Pin as reference"}</button>
@@ -151,4 +153,5 @@ export function LargePreview({ review, items, saving, error, select, decide, set
       })}
     </div>
   </section>;
+  return onClose ? <div className="overlay" role="dialog" aria-modal="true" aria-label="Large preview">{sheet}</div> : sheet;
 }

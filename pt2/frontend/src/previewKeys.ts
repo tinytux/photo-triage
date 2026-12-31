@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 export const shortcutHint = "← / → Previous or next · Space Favorite · 1–5 Stars · 0 Clear stars";
 
 export function usePreviewKeys(active: boolean, busy: boolean, error: string, apply: (key: string) => void,
-  onDelete?: () => void) {
+  onDelete?: () => void, extra: string[] = []) {
   const previousError = useRef(error);
   const [keys, setKeys] = useState<string[]>([]);
   useEffect(() => {
@@ -23,13 +23,13 @@ export function usePreviewKeys(active: boolean, busy: boolean, error: string, ap
         if (!event.repeat && !busy && !keys.length) onDelete();
         return;
       }
-      if (!["ArrowLeft", "ArrowRight", " ", "Delete"].includes(event.key) && !/^[0-5]$/.test(event.key)) return;
+      if (!["ArrowLeft", "ArrowRight", " ", "Delete", ...extra].includes(event.key) && !/^[0-5]$/.test(event.key)) return;
       event.preventDefault();
       if (!event.repeat) setKeys(previous => [...previous, event.key]);
     }
     window.addEventListener("keydown", handle);
     return () => window.removeEventListener("keydown", handle);
-  }, [active, busy, keys.length, onDelete]);
+  }, [active, busy, keys.length, onDelete, extra.join()]);
 
   // Apply each keystroke against the acknowledged selection and metadata. A slow
   // save must not turn "next, five stars" into a rating on the previous photo.

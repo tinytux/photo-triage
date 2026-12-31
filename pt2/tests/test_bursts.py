@@ -97,7 +97,6 @@ class BurstTests(unittest.TestCase):
             self.assertEqual(api.put(url + "/view/review").json()["ids"], burst["ids"])
             api.patch(url + "/items/" + review["selected"], json={"rejected": True}).raise_for_status()
             pub = url + "/publication"
-            token = api.get(pub).json()["token"]
-            api.post(pub, json={"token": token}).raise_for_status()
+            api.post(pub).raise_for_status()
             self.assertEqual([r["name"] for r in api.get("/api/inbox").json()["items"]], ["late.jpg"])
             self.assertEqual(len(list((archive / "2010").glob("*.jpg"))), 3)

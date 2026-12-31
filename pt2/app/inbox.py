@@ -100,6 +100,11 @@ class Inbox:
                 self.review = json.loads(review_file.read_text())
                 if self.review is not None:
                     self.review.setdefault("decisions", {})
+                    job = self.review.get("publication")
+                    if job and "token" in (job.get("summary") or {}):
+                        # Legacy token-confirmed publication jobs are not resumed.
+                        self.review = None
+                        write_json(review_file, None)
             self.start_scan()
         except BaseException:
             self.writer.close()
@@ -492,9 +497,8 @@ class Inbox:
                 raise FileNotFoundError("Unknown trash item")
             return self.trash.restore(self.archive_root(), self.trash.entries[token])
 
-    def _summary(self, archive):
-        stat = archive.stat()
-        return publish.summary(self.review, [stat.st_dev, stat.st_ino])
+    def _summary(self):
+        return publish.summary(self.review)
 
     def publication_summary(self, review_id):
         with self.mutex:
@@ -502,44 +506,39 @@ class Inbox:
                 raise ReviewConflict("The saved review changed.")
             archive = self.archive_root()
             frozen = self.review.get("publication")
-            data = frozen["summary"] if frozen else self._summary(archive)
+            data = frozen["summary"] if frozen else self._summary()
             blocker = None
+            years = []
             if not frozen:
                 try:
                     entries = publish.prepare_entries(self.review, self.records, archive)
                     publish.preflight(archive, entries)
+                    counts = {}
+                    for entry in entries:
+                        if entry["action"] == "published":
+                            year = entry["path"].split("/", 1)[0]
+                            counts[year] = counts.get(year, 0) + 1
+                    years = [{"year": year, "count": count} for year, count in sorted(counts.items())]
                 except (OSError, ValueError) as exc:
                     blocker = str(exc)
-            # Send the ordered tiles and their decisions from the same snapshot as the token.
-            tiles = []
-            if not frozen:
-                for digest in self.review["ids"]:
-                    item = self.records[digest]
-                    tile = {key: item[key] for key in ("id", "name", "kind", "captured", "preview")}
-                    tile["rejected"] = self.review["decisions"].get(digest, {}).get("rejected", False)
-                    if item["captured"] is None:
-                        tile["year"] = self.review["decisions"].get(digest, {}).get("year")
-                    tiles.append(tile)
-            return {**data, "review_id": review_id, "items": tiles,
+            return {**data, "review_id": review_id, "years": years,
                     "destination": os.getenv("PT2_ARCHIVE_LABEL") or str(archive),
                     "blocker": blocker}
 
-    def finish(self, review_id, token):
+    def finish(self, review_id):
         # A scan may be reading or staging an original outside the state mutex.
         # Wait for its completion before allowing the confirmed operation to remove triage files.
         with self.mutex:
             receipt = self.history_dir / ("review-" + review_id + ".json")
             if not self.review or self.review["id"] != review_id:
-                if receipt.is_file() and json.loads(receipt.read_text())["token"] == token:
+                if receipt.is_file():
                     return
                 raise ReviewConflict("The saved review changed.")
             if self.worker.is_alive():
                 raise ReviewConflict("Wait for the current scan to finish and try again.")
             archive = self.archive_root()
             job = self.review.get("publication")
-            summary = job["summary"] if job else self._summary(archive)
-            if token != summary["token"]:
-                raise ReviewConflict("Review decisions changed. Check the summary again.")
+            summary = job["summary"] if job else self._summary()
             if not job:
                 entries = publish.prepare_entries(self.review, self.records, archive)
                 publish.preflight(archive, entries)

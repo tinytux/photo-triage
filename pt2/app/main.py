@@ -62,10 +62,6 @@ class EmptyTrash(BaseModel):
     items: list[Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]]
 
 
-class PublishConfirmation(BaseModel):
-    token: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
-
-
 class Rejection(BaseModel, extra="forbid"):
     rejected: StrictBool
 
@@ -172,10 +168,9 @@ def create_app(frontend_directory: Path = FRONTEND_DIRECTORY, *, state: Path | N
         return inbox.publication_summary(review_id)
 
     @app.post("/api/reviews/{review_id}/publication", status_code=204)
-    def publish_review(review_id: Annotated[str, PathParam(pattern=r"^[0-9a-f]{32}$")],
-                       confirmation: PublishConfirmation):
+    def publish_review(review_id: Annotated[str, PathParam(pattern=r"^[0-9a-f]{32}$")]):
         try:
-            inbox.finish(review_id, confirmation.token)
+            inbox.finish(review_id)
         except (OSError, ValueError) as exc:
             raise ReviewConflict(f"Publication incomplete. {exc}") from exc
 

@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import "./style.css";
 
 import { LargePreview, type Item, type Review } from "./LargePreview";
+import { ContactSheet } from "./ContactSheet";
 import { DayGrid, type Burst } from "./DayGrid";
 
 import { Trash } from "./Trash";
@@ -52,6 +53,7 @@ function PhotoTriage() {
   const [error, setError] = useState("");
   const [summary, setSummary] = useState<Publication | null>(null);
   const [saving, setSaving] = useState(false);
+  const [overlay, setOverlay] = useState(false);
   const [cycle, setCycle] = useState(0);
   const [draft, setDraft] = useState<string[]>([]);
   const restored = useRef(false);
@@ -136,7 +138,7 @@ function PhotoTriage() {
     const url = `/api/reviews/${review.id}/publication`;
     try {
       if (confirm && summary) {
-        await request(url, "POST", { token: summary.token });
+        await request(url, "POST");
         selectionVersion.current++;
         setInbox(await json<Inbox>("/api/inbox"));
         setSummary(null);
@@ -197,7 +199,7 @@ function PhotoTriage() {
         <ul>{scan.messages.map((message, i) => <li key={i}>{message}</li>)}</ul></details>}
       {inbox && !reviewing && !publishing && <div className="total">{inbox.items.length} pending</div>}
       {review && publishing ? <PublicationPreview summary={currentSummary} confirmed={!!review.publication}
-        saving={saving} publish={publish} back={() => setSummary(null)} dayLabel={dayLabel} /> : review ? <div className="range-tools">
+        saving={saving} publish={publish} back={() => setSummary(null)} /> : review ? <div className="range-tools">
         <div><strong>{reviewing ? "Saved place" : "Saved review · " + rangeLabel(review.first, review.last)}</strong>
           <p>Item {review.ids.indexOf(review.selected) + 1} of {review.ids.length}</p></div>
         <button className="scan" disabled={saving}
@@ -223,10 +225,27 @@ function PhotoTriage() {
       {inbox && !inbox.items.length && scan && !scan.running && !needsInput && !scan.issues &&
         <div className="empty"><p>No photos or videos found in the scanned folders.</p>
           <p>{scan.inputs.join(" · ")}</p><p>After your next transfer, choose <strong>Scan again</strong>.</p></div>}
-      {reviewing && inbox && !publishing && <LargePreview review={review} items={inbox.items} saving={saving} error={error} select={select}
-        setReference={id => changeReview(`/api/reviews/${review.id}/reference${id ? "/" + id : ""}`, id ? "PUT" : "DELETE")}
-        decide={(change, advanceOnReject) => changeReview(
-          `/api/reviews/${review.id}/items/${review.selected}${advanceOnReject ? "?advance_on_reject=true" : ""}`, "PATCH", change)} />}
+      {reviewing && inbox && !publishing && <>
+        <ContactSheet review={review} items={inbox.items} saving={saving} error={error} keysActive={!overlay}
+          select={select} dayLabel={dayLabel} openPreview={() => setOverlay(true)}
+          compare={() => void (async () => {
+            const photos = review.ids.filter(id => inbox.items.find(item => item.id === id)?.kind === "photo");
+            if (photos.length < 2) return;
+            const target = photos.includes(review.selected) ? review.selected : photos[0];
+            if (target !== review.selected) {
+              await changeReview(`/api/reviews/${review.id}/selection/${target}`, "PUT");
+            }
+            await changeReview(`/api/reviews/${review.id}/reference/${target}`, "PUT");
+            setOverlay(true);
+          })()}
+          decide={(change, advanceOnReject) => changeReview(
+            `/api/reviews/${review.id}/items/${review.selected}${advanceOnReject ? "?advance_on_reject=true" : ""}`, "PATCH", change)} />
+        {overlay && <LargePreview review={review} items={inbox.items} saving={saving} error={error} select={select}
+          onClose={() => setOverlay(false)}
+          setReference={id => changeReview(`/api/reviews/${review.id}/reference${id ? "/" + id : ""}`, id ? "PUT" : "DELETE")}
+          decide={(change, advanceOnReject) => changeReview(
+            `/api/reviews/${review.id}/items/${review.selected}${advanceOnReject ? "?advance_on_reject=true" : ""}`, "PATCH", change)} />}
+      </>}
       {Array.from(groups, ([day, items]) => {
         const label = dayLabel(day);
         const bursts = items.flatMap(item => burstByFirst.get(item.id) ?? []);

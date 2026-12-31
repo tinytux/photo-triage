@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Photo Triage · Multi-up compare wireframe</title>
+<style>
+:root { color-scheme: light; --ink:#252b27; --quiet:#536059; --line:#c4c9c0; --paper:#fafaf5; --accent:#245844; --wash:#dfebe1; }
+* {box-sizing:border-box}
+body {margin:0;background:#edece5;color:var(--ink);font:16px/1.45 "Inter",system-ui,sans-serif}
+main {max-width:1240px;margin:auto;padding:26px clamp(12px,4vw,55px) 48px}
+h1,h2,h3,p {margin:0}
+h1,h2 {font:normal clamp(29px,4vw,43px)/1.15 Georgia,serif;letter-spacing:-.035em}
+button {font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:5px;padding:.42em .8em;cursor:pointer}
+button:hover {border-color:var(--accent)}
+button:focus-visible {outline:3px solid #b26127;outline-offset:3px}
+.primary {background:var(--accent);color:#fff;border-color:var(--accent)}
+header,.toolbar,.row {display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+header {justify-content:space-between;margin-bottom:12px}
+.study-note {margin:8px 0 21px;max-width:80ch;color:var(--quiet)}
+.study-note b {color:var(--ink)}
+.app {background:var(--paper);border:1px solid #adb5aa;border-radius:10px;overflow:hidden;box-shadow:0 5px 18px #30382d0e}
+.bar {padding:10px 22px;background:#283b32;color:#fff;display:flex;justify-content:space-between;gap:12px;font-size:14px}
+.app-head {padding:19px 22px 15px;border-bottom:1px solid var(--line)}
+.title-row {display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.app h2 {font-size:28px}
+.toolbar {margin-top:13px;font-size:14px}
+.content {padding:18px 22px 22px}
+.panes {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.pane {margin:0;min-width:0;background:#fff;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.pane.active {outline:2px solid var(--accent)}
+.pane.pinned .pane-head {background:var(--wash)}
+.pane-head {display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 10px;font-size:13px;border-bottom:1px solid var(--line)}
+.pane-head .tag {font:11px/1.3 system-ui,sans-serif;border:1px solid var(--line);border-radius:20px;padding:2px 8px;color:var(--quiet)}
+.pane-head .tag.pin {background:var(--accent);color:#fff;border-color:var(--accent)}
+.pane-head .tag.act {background:#b26127;color:#fff;border-color:#b26127}
+.scene {display:block;position:relative;overflow:hidden;aspect-ratio:16/10;background:var(--sky)}
+.scene::before,.scene::after {content:"";position:absolute;inset:0}
+.scene::before {background:var(--far);clip-path:polygon(0 75%,27% 37%,47% 62%,68% 23%,100% 66%,100% 100%,0 100%)}
+.scene::after {background:var(--near);clip-path:polygon(0 75%,32% 63%,61% 79%,100% 58%,100% 100%,0 100%)}
+.lake {--sky:#dee7e8;--far:#94aaa9;--near:#718f9b}
+.ridge {--sky:#e9dfcb;--far:#a89d84;--near:#787d68}
+.town {--sky:#e4d9d0;--far:#bc9b8e;--near:#957e70}
+.wood {--sky:#dbe0d4;--far:#a5b39b;--near:#768a76}
+.pane-foot {display:flex;justify-content:space-between;align-items:center;padding:6px 10px;font-size:13px;color:var(--quiet)}
+.film {display:flex;gap:7px;overflow:auto;padding:12px 2px 4px}
+.thumb {flex:0 0 92px;padding:3px;background:#fff;border:1px solid var(--line);border-radius:5px;text-align:left}
+.thumb[aria-pressed=true] {outline:2px solid var(--accent)}
+.thumb .scene {aspect-ratio:16/10;border-radius:3px}
+.thumb small {display:block;padding:3px 2px 1px;font:11px/1.3 ui-monospace,monospace;color:var(--quiet)}
+.keys {display:flex;gap:14px;flex-wrap:wrap;margin-top:14px;font-size:13px;color:var(--quiet)}
+.keys b {font-family:ui-monospace,monospace;background:#fff;border:1px solid var(--line);border-radius:4px;padding:1px 6px;color:var(--ink)}
+.note {margin-top:14px;border:1px dashed var(--line);border-radius:8px;padding:12px 16px;background:#f1f2eb;font-size:14px}
+.note h3 {font-size:15px;margin-bottom:4px}
+@media(max-width:760px){.panes{grid-template-columns:1fr}.content{padding:14px 13px}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Multi-up compare</h1><span class="muted">2–4 panes · generalizes pinned comparison for bursts and duplicates</span></header>
+<p class="study-note">Extends the existing pinned reference to <b>2, 3, or 4 panes</b>. Each pane holds one photo from the review;
+one pane is <b>active</b> (orange tag) and receives Del / stars / Space. <b>P pins a pane</b> as the fixed reference (green tag);
+the others rotate through candidates from the filmstrip. Ideal for burst strips and the Duplicates "Compare" flow —
+all pending copies visible at once instead of one at a time on the right.</p>
+
+<section class="app" aria-label="Multi-up compare wireframe">
+<div class="bar"><strong>Photo Triage</strong><span>Burst review · 03 Oct 2026 · 4 shots</span></div>
+<div class="app-head">
+  <div class="title-row">
+    <div><h2>Compare 4-up</h2><p class="muted">Decisions apply to the active pane · Keep 3 · Reject 1</p></div>
+    <div class="row">
+      <button>Layout: 2×2</button>
+      <button>Layout: 1×4</button>
+      <button>Exit compare</button>
+      <button class="primary">Finish and publish</button>
+    </div>
+  </div>
+  <div class="toolbar">
+    <button aria-pressed="false">Pin active (P)</button>
+    <button aria-pressed="false">Zoom to fit</button>
+    <button aria-pressed="true">Zoom 1:1 synced</button>
+  </div>
+</div>
+<div class="content">
+  <div class="panes" id="panes">
+    <figure class="pane pinned">
+      <figcaption class="pane-head"><span><strong>IMG_317.jpg</strong> · 10:21</span><span class="tag pin">Pinned</span></figcaption>
+      <span class="scene wood" aria-hidden="true"></span>
+      <figcaption class="pane-foot"><span>keeper · unrated</span><span>★— ♥—</span></figcaption>
+    </figure>
+    <figure class="pane active">
+      <figcaption class="pane-head"><span><strong>IMG_318.jpg</strong> · 10:22</span><span class="tag act">Active</span></figcaption>
+      <span class="scene wood" aria-hidden="true"></span>
+      <figcaption class="pane-foot"><span>keeper · unrated</span><span>★— ♥—</span></figcaption>
+    </figure>
+    <figure class="pane">
+      <figcaption class="pane-head"><span><strong>IMG_319.jpg</strong> · 10:23</span><span class="tag"></span></figcaption>
+      <span class="scene wood" aria-hidden="true"></span>
+      <figcaption class="pane-foot"><span>keeper · ★3</span><span>★3 ♥—</span></figcaption>
+    </figure>
+    <figure class="pane">
+      <figcaption class="pane-head"><span><strong>VID_320.mp4</strong> · 11:02</span><span class="tag"></span></figcaption>
+      <span class="scene lake" aria-hidden="true"><span class="marker" style="position:absolute;bottom:5px;left:5px;background:#26352fee;color:#fff;font:12px/1.25 system-ui,sans-serif;border-radius:3px;padding:2px 5px">▶ 0:18</span></span>
+      <figcaption class="pane-foot"><span>rejected</span><span>★— ♥—</span></figcaption>
+    </figure>
+  </div>
+  <div class="film" aria-label="Burst filmstrip">
+    <button class="thumb" aria-pressed="false"><span class="scene wood" aria-hidden="true"></span><small>10:21</small></button>
+    <button class="thumb" aria-pressed="true"><span class="scene wood" aria-hidden="true"></span><small>10:22</small></button>
+    <button class="thumb" aria-pressed="false"><span class="scene wood" aria-hidden="true"></span><small>10:23</small></button>
+    <button class="thumb" aria-pressed="false"><span class="scene lake" aria-hidden="true"></span><small>11:02 ▶</small></button>
+    <button class="thumb" aria-pressed="false"><span class="scene town" aria-hidden="true"></span><small>16:40</small></button>
+  </div>
+  <div class="keys">
+    <span><b>Tab</b> / <b>Shift-Tab</b> switch active pane</span>
+    <span><b>P</b> pin pane as reference</span>
+    <span><b>←</b><b>→</b> rotate candidate in active pane</span>
+    <span><b>Del</b> reject active pane</span>
+    <span><b>1–5</b> <b>Space</b> rate / favorite active pane</span>
+  </div>
+  <div class="note">
+    <h3>Same journal, wider window</h3>
+    <p class="muted">Membership, draft decisions, pause/resume, and abort are the existing review journal — only the view changes.
+    Duplicates "Compare" opens this 4-up with the reference pinned and every pending copy loaded; each copy keeps its own Keep/Reject.</p>
+  </div>
+</div>
+</section>
+</main>
+</body>
+</html>

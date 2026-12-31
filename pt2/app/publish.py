@@ -36,13 +36,9 @@ def archive_overlaps(archive, directories):
     return False
 
 
-def summary(review, destination):
+def summary(review):
     rejected = sum(d.get("rejected", False) for d in review["decisions"].values())
-    # Bind confirmation to the exact decisions, even when edits leave counts unchanged.
-    encoded = json.dumps([review["id"], review["ids"], review["decisions"], destination],
-                         sort_keys=True, separators=(",", ":")).encode()
-    return {"keep": len(review["ids"]) - rejected, "reject": rejected,
-            "token": hashlib.sha256(encoded).hexdigest()}
+    return {"keep": len(review["ids"]) - rejected, "reject": rejected}
 
 
 def sidecar(rating, favorite):

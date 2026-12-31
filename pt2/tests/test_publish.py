@@ -48,10 +48,10 @@ class PublicationTests(unittest.TestCase):
     def test_modified_mismatch_keeps_editable_draft_and_all_files(self):
         with TestClient(self.app()) as client:
             review, url = self.begin(client)
-            preview = client.get(url + "/publication").json()
+            client.get(url + "/publication").json()
             # A destination that cannot reproduce the recorded time must fail before committing the draft.
             with patch("app.publish.os.utime"):
-                result = client.post(url + "/publication", json={"token": preview["token"]})
+                result = client.post(url + "/publication")
             self.assertEqual(result.status_code, 409)
             self.assertIn("Modified", result.text)
             self.assertEqual(list(self.archive.iterdir()), [])
@@ -72,20 +72,17 @@ class PublicationTests(unittest.TestCase):
             client.patch(f"{url}/items/{reject}", json={"rejected": True}).raise_for_status()
             blocked = client.get(url + "/publication").json()
             self.assertIn(keeper.name, blocked["blocker"])
-            self.assertEqual(client.post(url + "/publication", json={"token": blocked["token"]}).status_code, 409)
+            self.assertEqual(client.post(url + "/publication").status_code, 409)
             item_url = f"{url}/items/{keep}"
             self.assertEqual(client.patch(item_url, json={"year": "20/2"}).status_code, 422)
-            client.patch(item_url, json={"year": "2017"}).raise_for_status()
+            client.patch(item_url, json={"year": "2018"}).raise_for_status()
         (self.source / "late.jpg").write_bytes(b"new undated photo")
         with TestClient(self.app()) as client:
             self.scan_done(client)
             preview = client.get(url + "/publication").json()
             self.assertIsNone(preview["blocker"])
-            self.assertEqual([(i["captured"], i["year"]) for i in preview["items"]], [(None, None), (None, "2017")])
-            client.patch(item_url, json={"year": "2018"}).raise_for_status()
-            self.assertEqual(client.post(url + "/publication", json={"token": preview["token"]}).status_code, 409)
-            token = client.get(url + "/publication").json()["token"]
-            client.post(url + "/publication", json={"token": token}).raise_for_status()
+            self.assertEqual(preview["years"], [{"year": "2018", "count": 1}])
+            client.post(url + "/publication").raise_for_status()
             target = self.archive / "2018" / keeper.name
             self.assertEqual(target.read_bytes(), keeper.read_bytes())
             self.assertEqual(target.stat().st_mtime_ns, self.timestamp)
@@ -98,10 +95,9 @@ class PublicationTests(unittest.TestCase):
             keeper = review["ids"][0]
             preview = client.get(url + "/publication").json()
             self.assertEqual((preview["keep"], preview["reject"]), (9, 2))
+            self.assertNotIn("token", preview)
             client.patch(f"{url}/items/{keeper}", json={"rating": 5})
-            self.assertEqual(client.post(url + "/publication", json={"token":preview["token"]}).status_code, 409)
             client.patch(f"{url}/items/{keeper}", json={"favorite": True})
-            token = client.get(url + "/publication").json()["token"]
             (self.archive / "2026").mkdir()
             existing = self.archive / "2026" / "IMG_20260918.jpg"
             existing.write_bytes(b"existing")
@@ -111,9 +107,11 @@ class PublicationTests(unittest.TestCase):
                     raise OSError("interrupted after installing XMP")
                 original_install(temp, target)
             with patch("app.publish.install", side_effect=fail_mid_pair):
-                result = client.post(url + "/publication", json={"token": token})
+                result = client.post(url + "/publication")
             self.assertIn("interrupted", result.text)
             self.assertEqual(result.status_code, 409)
+            # Once publishing started, only resuming is possible.
+            self.assertEqual(client.patch(f"{url}/items/{keeper}", json={"rating": 3}).status_code, 409)
             self.assertEqual(client.delete(url).status_code, 409)
             first_history = json.loads((self.state / "history" / (keeper + ".json")).read_text())
             self.assertNotIn("created", first_history)
@@ -127,9 +125,9 @@ class PublicationTests(unittest.TestCase):
 
         with TestClient(self.app()) as client:
             self.scan_done(client)
-            result = client.post(url + "/publication", json={"token": token})
+            result = client.post(url + "/publication")
             self.assertEqual(result.status_code, 204, result.text)
-            self.assertEqual(client.post(url + "/publication", json={"token": token}).status_code, 204)
+            self.assertEqual(client.post(url + "/publication").status_code, 204)
             self.assertEqual(existing.read_bytes(), b"existing")
             self.assertFalse(first_target.exists())
             history = [json.loads((self.state / "history" / (i + ".json")).read_text()) for i in review["ids"]]
