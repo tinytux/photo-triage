@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Photo Triage · Contact-sheet review wireframe</title>
+<style>
+:root { color-scheme: light; --ink:#252b27; --quiet:#536059; --line:#c4c9c0; --paper:#fafaf5; --accent:#245844; --reject:#8c3a2b; --wash:#dfebe1; }
+* {box-sizing:border-box}
+body {margin:0;background:#edece5;color:var(--ink);font:16px/1.45 "Inter",system-ui,sans-serif}
+main {max-width:1240px;margin:auto;padding:26px clamp(12px,4vw,55px) 48px}
+h1,h2,h3,p {margin:0}
+h1,h2 {font:normal clamp(29px,4vw,43px)/1.15 Georgia,serif;letter-spacing:-.035em}
+button {font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:5px;padding:.42em .8em;cursor:pointer}
+button:hover {border-color:var(--accent)}
+button:focus-visible {outline:3px solid #b26127;outline-offset:3px}
+.primary {background:var(--accent);color:#fff;border-color:var(--accent)}
+header,.toolbar,.row {display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+header {justify-content:space-between;margin-bottom:12px}
+.study-note {margin:8px 0 21px;max-width:80ch;color:var(--quiet)}
+.app {background:var(--paper);border:1px solid #adb5aa;border-radius:10px;overflow:hidden;box-shadow:0 5px 18px #30382d0e}
+.bar {padding:10px 22px;background:#283b32;color:#fff;display:flex;justify-content:space-between;gap:12px;font-size:14px}
+.app-head {padding:19px 22px 15px;border-bottom:1px solid var(--line)}
+.title-row {display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.app h2 {font-size:32px}
+.toolbar {margin-top:13px;font-size:14px}
+.content {padding:18px 22px 22px}
+.grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(150px,100%),1fr));gap:10px}
+.tile {position:relative;min-width:0;padding:3px;background:#fff;text-align:left;transition:opacity .15s}
+.tile[aria-pressed=true] {outline:2px solid var(--accent)}
+.tile.rejected {opacity:.38}
+.tile.rejected .scene::after {content:"";position:absolute;inset:0;background:var(--reject);clip-path:polygon(0 0,100% 100%,100% 100%,0 0);opacity:.0}
+.tile.rejected .stamp-reject {display:inline}
+.stamp-reject {display:none;position:absolute;top:6px;left:6px;background:var(--reject);color:#fff;font:11px/1.3 system-ui,sans-serif;border-radius:3px;padding:2px 6px;font-weight:650}
+.badge {position:absolute;top:6px;right:6px;display:flex;gap:3px}
+.badge span {background:#26352fee;color:#ffd76a;font:11px/1.3 system-ui,sans-serif;border-radius:3px;padding:2px 5px}
+.badge .fav {color:#ff9d8a}
+.card-foot {display:flex;justify-content:space-between;padding:5px 3px 2px;font:12px/1.4 ui-monospace,monospace;color:var(--quiet)}
+.scene {display:block;position:relative;overflow:hidden;aspect-ratio:1/1;background:var(--sky)}
+.scene::before,.scene::after {content:"";position:absolute;inset:0}
+.scene::before {background:var(--far);clip-path:polygon(0 75%,27% 37%,47% 62%,68% 23%,100% 66%,100% 100%,0 100%)}
+.scene::after {background:var(--near);clip-path:polygon(0 75%,32% 63%,61% 79%,100% 58%,100% 100%,0 100%)}
+.lake {--sky:#dee7e8;--far:#94aaa9;--near:#718f9b}
+.ridge {--sky:#e9dfcb;--far:#a89d84;--near:#787d68}
+.town {--sky:#e4d9d0;--far:#bc9b8e;--near:#957e70}
+.wood {--sky:#dbe0d4;--far:#a5b39b;--near:#768a76}
+.marker {position:absolute;bottom:5px;left:5px;background:#26352fee;color:#fff;font:12px/1.25 system-ui,sans-serif;border-radius:3px;padding:2px 5px}
+.hover-note {margin-top:16px;border:1px dashed var(--line);border-radius:8px;padding:12px 16px;background:#f1f2eb}
+.hover-note h3 {font-size:15px;margin-bottom:4px}
+.keys {display:flex;gap:14px;flex-wrap:wrap;margin-top:14px;font-size:13px;color:var(--quiet)}
+.keys b {font-family:ui-monospace,monospace;background:#fff;border:1px solid var(--line);border-radius:4px;padding:1px 6px;color:var(--ink)}
+.legend {display:flex;gap:16px;flex-wrap:wrap;margin-top:16px;font-size:13px;color:var(--quiet)}
+@media(max-width:700px){.content{padding:14px 13px}.grid{grid-template-columns:repeat(auto-fill,minmax(min(118px,100%),1fr))}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Contact-sheet review</h1><span class="muted">Alternative to Large preview · decisions on the grid</span></header>
+<p class="study-note">Instead of one large preview, the whole review range is a dense contact sheet. Most decisions happen
+on thumbnails: <b>Del / click ✗ rejects</b>, <b>1–5 stars</b>, <b>Space favorites</b>, and a click on the photo opens the large
+preview only for ambiguous items. Rejected tiles dim and sink to the bottom of each day group (culling style).
+The confirm-and-publish grid is unchanged.</p>
+
+<section class="app" aria-label="Contact-sheet review wireframe">
+<div class="bar"><strong>Photo Triage</strong><span>Review · 03–11 Oct 2026 · 24 items</span></div>
+<div class="app-head">
+  <div class="title-row">
+    <div><h2>Contact sheet</h2><p class="muted">Keep 19 · Reject 5 · 24 total — every untouched tile is a keeper</p></div>
+    <div class="row">
+      <button>Pause review</button>
+      <button>Abort review</button>
+      <button class="primary">Finish and publish</button>
+    </div>
+  </div>
+  <div class="toolbar">
+    <button aria-pressed="true">All 24</button>
+    <button aria-pressed="false">Keepers 19</button>
+    <button aria-pressed="false">Rejects 5</button>
+    <button aria-pressed="false">Undecided 0</button>
+    <span style="flex:1"></span>
+    <button>Sort: rejects last</button>
+  </div>
+</div>
+<div class="content">
+  <div class="grid" id="grid"></div>
+  <div class="hover-note">
+    <h3>Ambiguous tile → large preview overlay</h3>
+    <p class="muted">Clicking a photo (or pressing <b>Enter</b>) opens the existing Large preview with filmstrip for that one
+    item; Esc returns to the sheet with the position kept. The sheet is the default surface, the large view is the exception.</p>
+  </div>
+  <div class="keys">
+    <span><b>←</b><b>→</b> move tile focus</span>
+    <span><b>Del</b> reject / undo</span>
+    <span><b>1–5</b> stars · <b>0</b> clear</span>
+    <span><b>Space</b> favorite</span>
+    <span><b>Enter</b> large preview</span>
+  </div>
+  <div class="legend">
+    <span>■ dimmed tile = rejected</span>
+    <span>★ badge = rating</span>
+    <span>♥ badge = favorite</span>
+    <span>▶ marker = video</span>
+  </div>
+</div>
+</section>
+</main>
+<script>
+const items = [
+  ['10:21','wood',0,0,0],['10:22','wood',0,0,0],['10:23','wood',1,0,0],['11:02','lake',0,0,1],
+  ['16:40','town',0,4,0],['14:04','town',0,0,0],['14:18','ridge',1,0,1],['14:28','ridge',0,0,0],
+  ['09:08','lake',0,5,1],['09:10','lake',0,0,0],['09:12','ridge',1,0,0],['—','town',0,0,0]
+].map(([t,s,rej,star,vid],i)=>({id:i,time:t,scene:s,rej:!!rej,star,vfav:false,vid:!!vid,
+  name:(vid?'VID_':'IMG_')+(301+i)+(vid?'.mp4':'.jpg')}));
+const grid = document.getElementById('grid');
+grid.innerHTML = items.map(m =>
+  '<button class="tile'+(m.rej?' rejected':'')+'" data-id="'+m.id+'" aria-pressed="false" aria-label="'+
+    [m.name,m.time,m.rej?'rejected':'',m.star?m.star+' stars':'',m.vid?'video':''].filter(Boolean).join(' ')+'">'+
+    '<span class="stamp-reject">Reject</span>'+
+    '<span class="badge">'+(m.star?'<span>★'+m.star+'</span>':'')+(m.vfav?'<span class="fav">♥</span>':'')+'</span>'+
+    '<span aria-hidden="true" class="scene '+m.scene+'">'+(m.vid?'<span class="marker">▶ 0:18</span>':'')+'</span>'+
+    '<span class="card-foot"><small>'+m.time+'</small><small>'+m.name+'</small></span></button>'
+).join('');
+// Light interactivity: Del toggles reject on the focused tile, digits set stars.
+let focus = 4;
+const tiles = [...grid.children];
+function paint(){ tiles.forEach((t,i)=>t.setAttribute('aria-pressed', i===focus)); }
+tiles.forEach((t,i)=>t.addEventListener('click',()=>{focus=i;paint()}));
+document.addEventListener('keydown',e=>{
+  if(e.key==='ArrowRight'){focus=Math.min(items.length-1,focus+1);paint();e.preventDefault()}
+  if(e.key==='ArrowLeft'){focus=Math.max(0,focus-1);paint();e.preventDefault()}
+  if(e.key==='Delete'){items[focus].rej=!items[focus].rej;tiles[focus].classList.toggle('rejected',items[focus].rej);e.preventDefault()}
+  if(/^[1-5]$/.test(e.key)){items[focus].star=+e.key;e.preventDefault()}
+});
+paint();
+</script>
+</body>
+</html>

@@ -12,7 +12,7 @@ flowchart TD
     Phone["Phone uploads<br/>(read-only)"] --> Scanner
     Received["Received files<br/>(read-only)"] --> Scanner
     Scanner["Scanner<br/>(ExifTool + FFmpeg)"] --> Inbox["Inbox<br/>Day Grid"]
-    Inbox --> Review["Review<br/>Large preview + compare"]
+    Inbox --> Review["Review<br/>Contact sheet + preview overlay"]
     Inbox --> Duplicates["Duplicates"]
     Duplicates --> Review
     Review -->|"Finish and publish"| Archive["Yearly archive<br/>+ XMP sidecars"]
@@ -21,8 +21,8 @@ flowchart TD
 ```
 
 1. **Scan** — The app recursively scans your two input folders (phone uploads and received files) read-only. New files are staged locally, verified by SHA-256, and shown in the Day Grid grouped by capture day. Already-published or rejected files are skipped even under a new name.
-2. **Review** — Select a day (or a range of days) to start a review. In Large preview you mark rejections, set 1–5 stars, toggle favorites, and compare photos side by side. Every edit saves immediately to a local draft, so pausing, closing the app, or restarting never loses work. Untouched items count as keepers.
-3. **Publish** — **Finish and publish** shows a confirmation grid with Keep/Reject labels. Keepers are copied (with verified original bytes, original Modified time, and an adjacent `.xmp` sidecar) into their capture-year folder. Rejections are recorded by content hash and never reappear.
+2. **Review** — Select a day (or a range of days) to start a review on the **Contact sheet**. You mark rejections, set 1–5 stars, and toggle favorites directly on the tiles; **Enter** opens a large preview overlay for single items or side-by-side comparison, **Esc** closes it. Every edit saves immediately to a local draft, so pausing, closing the app, or restarting never loses work. Untouched items count as keepers.
+3. **Publish** — **Finish and publish** shows a summary dialog (the sheet already shows every Keep/Reject state). Keepers are copied (with verified original bytes, original Modified time, and an adjacent `.xmp` sidecar) into their capture-year folder. Rejections are recorded by content hash and never reappear.
 4. **Browse** — **Accepted years** lets you browse published media by year, edit stars/favorites, and move items to trash (with restore).
 
 ### Feature guides
@@ -30,12 +30,13 @@ flowchart TD
 | Feature            | What it does                                                          | Deep dive                                                                   |
 |--------------------|-----------------------------------------------------------------------|-----------------------------------------------------------------------------|
 | Day Grid           | Pending items grouped by capture day; click a tile to save your place | [Workflow plan](docs/local-photo-triage-plan.md)                            |
+| Contact sheet      | Review a range on a tile grid; Enter opens the preview overlay        | [Decision 0004](docs/decisions/0004-contact-sheet-idempotent-publish.md)    |
 | Bursts             | Consecutive shots from one phone shown as an expandable strip         | [Burst rules](docs/day-grid-bursts.md)                                      |
-| Pinned comparison  | Compare photos side by side in a review                               | [Workflow plan](docs/local-photo-triage-plan.md#accepted-review-interface)  |
+| Pinned comparison  | Compare photos side by side in an overlay on the sheet                | [Decision 0004](docs/decisions/0004-contact-sheet-idempotent-publish.md)    |
 | Undated items      | Assign an archive year to files without a capture date                | [Workflow plan](docs/local-photo-triage-plan.md)                            |
 | Duplicates         | Find resized/recompressed copies by perceptual hash                   | [Matching rules](docs/day-grid-duplicates.md)                               |
 | Accepted years     | Browse published media, edit metadata, trash/restore                  | [Workflow plan](docs/local-photo-triage-plan.md#manage-accepted-years)      |
-| Keyboard shortcuts | ←/→ navigate, Space favorite, 1–5 stars, 0 clear, Del reject          | [Workflow plan](docs/local-photo-triage-plan.md)                            |
+| Keyboard shortcuts | ←/→ navigate, Space favorite, 1–5 stars, 0 clear, Del reject, Enter preview, Esc close | [Workflow plan](docs/local-photo-triage-plan.md)             |
 
 ## First run
 

@@ -104,8 +104,7 @@ class DuplicateFlowTests(unittest.TestCase):
         self.scan_done(client)
         review = client.post("/api/reviews", json={"first": "2026-09-18", "last": "2026-09-18", "count": 1}).json()
         url = "/api/reviews/" + review["id"]
-        token = client.get(url + "/publication").json()["token"]
-        client.post(url + "/publication", json={"token": token}).raise_for_status()
+        client.post(url + "/publication").raise_for_status()
 
     def test_duplicate_of_published_and_of_rejected_detected(self):
         with TestClient(self.app()) as client:
@@ -140,8 +139,7 @@ class DuplicateFlowTests(unittest.TestCase):
             # a published reference is not staged, so the review media route refuses it
             self.assertEqual(client.get(f"{url}/items/{self.digest}/media").status_code, 409)
             client.patch(f"{url}/items/{copy_id}", json={"rejected": True}).raise_for_status()
-            token = client.get(url + "/publication").json()["token"]
-            client.post(url + "/publication", json={"token": token}).raise_for_status()
+            client.post(url + "/publication").raise_for_status()
             copy_receipt = json.loads((self.state / "history" / (copy_id + ".json")).read_text())
             self.assertEqual(copy_receipt["action"], "rejected")
             self.assertIn("phash", copy_receipt)

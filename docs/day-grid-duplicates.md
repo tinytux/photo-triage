@@ -14,7 +14,7 @@ A match is a suggestion that a pending photo may be a resized or recompressed co
 
 - **Compare** starts a fixed review whose membership is exactly the group's pending copies, with the reference pinned on the left. The entry point revalidates the ordered hashes under the existing inbox lock; a changed group returns 409 and the view refreshes. An existing active or paused review keeps priority.
 - The reference may live outside the membership: a pending item served through the review-media endpoint, a published keeper served from `/api/albums/{year}/media`, or a rejected original shown as context only.
-- Every copy keeps its own Keep/Reject decision and its own exact-hash receipt; **a match never auto-rejects or hides a file**. Del marks and advances, Del on a marked copy undoes and stays, and Finish and publish shows the individual Keep/Reject tiles before confirmation. There is no bulk action and no separate publication receipt for the group.
+- Every copy keeps its own Keep/Reject decision and its own exact-hash receipt; **a match never auto-rejects or hides a file**. Del marks and advances, Del on a marked copy undoes and stays, and Finish and publish confirms through the summary dialog. There is no bulk action and no separate publication receipt for the group.
 
 ## Storage and configuration
 
