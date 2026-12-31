@@ -47,6 +47,8 @@ docker compose -f pt2/compose.yaml up --build --wait
 docker compose -f pt2/compose.yaml run --build --rm checks
 ```
 
+With [just](https://just.systems) installed, the [justfile](justfile) wraps these as `just build && just run` and `just checks`.
+
 Open [localhost:8082](http://127.0.0.1:8082/). Set `PT2_PORT` to choose another host port.
 
 ## Configuration
@@ -73,6 +75,21 @@ PT2_DEVICE_FOLDERS='{\"/sources/phone/phone-a\":\"Phone A\",\"/sources/phone/pho
 See the [burst grouping rules](docs/day-grid-bursts.md) for details. For a removable or intermittent share, bind a stable parent and set `PT2_SOURCES` with the share's relative path; see the [architecture overview](docs/architecture.md) for the full list of environment variables.
 
 ## Operations
+
+With [just](https://just.systems) installed, the [justfile](justfile) at the repository root provides these shortcuts:
+
+| Recipe          | Command                                                                    |
+|-----------------|----------------------------------------------------------------------------|
+| `just build`    | Build the app image                                                         |
+| `just run`      | Start without rebuilding and print the browser URL                          |
+| `just stop`     | Stop and remove containers                                                  |
+| `just recreate` | Recreate after a host remount that is invisible inside the container       |
+| `just logs`     | Follow the app logs                                                         |
+| `just checks`   | Run the container checks (same as CI)                                       |
+| `just test ...` | Run a custom command in the checks container                                |
+| `just health`   | Curl the health endpoint on `PT2_PORT` (default 8082)                       |
+
+The raw compose commands they wrap:
 
 ```sh
 # Start after configuration changes

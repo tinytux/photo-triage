@@ -65,7 +65,7 @@ The archive holds the bytes under `.pt2-trash/<removal-id>/` on the same filesys
 
 The host provides Docker Engine, Compose, and a browser. Node.js builds the frontend. Python serves the compiled assets and API. The separate checks image runs unit tests, TypeScript checking, and Playwright against the built application. The CI workflow runs the same command as a local checkout.
 
-See the [run and check commands](../README.md#first-run) and the [stack and deployment decision](decisions/0001-docker-packaged-web-app.md).
+The [justfile](../justfile) wraps the common compose commands as `just` recipes (`just build`, `just run`, `just stop`, `just checks`, and more); see the [run and check commands](../README.md#first-run) for the raw commands and the [stack and deployment decision](decisions/0001-docker-packaged-web-app.md).
 
 ## Workflow and remaining decisions
 
